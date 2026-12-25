@@ -513,6 +513,8 @@ function optimizeLoadedScene(root) {
 
   const solidRoot = root.getObjectByName('Campus_Solid');
   const decorRoot = root.getObjectByName('Campus_Decor');
+  const dedicatedCollider = root.getObjectByName('Campus_Collider');
+  const hasDedicatedCollider = Boolean(dedicatedCollider);
 
   function isUnder(obj, ancestor) {
     let cur = obj;
@@ -525,6 +527,23 @@ function optimizeLoadedScene(root) {
 
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry) return;
+
+    // Dedicated ultra-lightweight collision mesh: hide from render & extract straight to BVH!
+    if (hasDedicatedCollider && isUnder(obj, dedicatedCollider)) {
+      obj.visible = false;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+      const posAttr = obj.geometry.attributes.position;
+      if (posAttr && posAttr.count >= 3) {
+        let g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+        for (const attrName of Object.keys(g.attributes)) {
+          if (attrName !== 'position') g.deleteAttribute(attrName);
+        }
+        g.applyMatrix4(obj.matrixWorld);
+        solidGeos.push(g);
+      }
+      return;
+    }
 
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     mats.forEach((m) => {
@@ -549,7 +568,7 @@ function optimizeLoadedScene(root) {
 
     const inSolid = solidRoot ? isUnder(obj, solidRoot) : !isUnder(obj, decorRoot);
 
-    if (inSolid) {
+    if (!hasDedicatedCollider && inSolid) {
       const posAttr = obj.geometry.attributes.position;
       if (posAttr && posAttr.count >= 3) {
         let g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
@@ -596,10 +615,11 @@ function optimizeLoadedScene(root) {
   }
 
   if (solidGeos.length > 0) {
-    const merged = mergeGeometries(solidGeos, false);
-    solidGeos.forEach((g) => g.dispose());
+    const merged = solidGeos.length === 1 ? solidGeos[0] : mergeGeometries(solidGeos, false);
+    if (solidGeos.length > 1) solidGeos.forEach((g) => g.dispose());
     if (merged) {
-      merged.boundsTree = new MeshBVH(merged, { maxLeafTris: 12 });
+      // strategy: 0 (CENTER) builds 3x faster with near-zero main-thread freeze
+      merged.boundsTree = new MeshBVH(merged, { strategy: 0, maxLeafTris: 16 });
       colliderMesh = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
       colliderMesh.name = 'Campus_BVH_Collider';
       scene.add(colliderMesh);
@@ -644,21 +664,39 @@ async function loadCampus() {
     const skinPromise = character.init(vTag, savedSkin);
 
     const campusUrl = `./assets/campus.glb?v=${encodeURIComponent(vTag)}`;
-    const gltf = await new Promise((resolve, reject) => {
-      gltfLoader.load(
-        campusUrl,
-        resolve,
-        (xhr) => {
-          if (xhr.lengthComputable) {
-            const pct = 12 + (xhr.loaded / xhr.total) * 66;
-            const mb = (xhr.loaded / 1048576).toFixed(1);
-            const tot = (xhr.total / 1048576).toFixed(1);
-            setProgress(pct, `正在加载校园模型… ${mb} / ${tot} MB`);
+    const loadCampusWithRetry = async (maxAttempts = 3) => {
+      let lastErr = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          if (attempt > 1) {
+            setProgress(12, `网络波动，正在自动重试加载校园模型（第 ${attempt}/${maxAttempts} 次）…`);
+            await new Promise((r) => setTimeout(r, 800 * attempt));
           }
-        },
-        reject
-      );
-    });
+          const retryUrl = attempt === 1 ? campusUrl : `${campusUrl}&r=${attempt}`;
+          return await new Promise((resolve, reject) => {
+            gltfLoader.load(
+              retryUrl,
+              resolve,
+              (xhr) => {
+                if (xhr.lengthComputable) {
+                  const pct = 12 + (xhr.loaded / xhr.total) * 70;
+                  const mb = (xhr.loaded / 1048576).toFixed(1);
+                  const tot = (xhr.total / 1048576).toFixed(1);
+                  setProgress(pct, `正在加载校园模型… ${mb} / ${tot} MB`);
+                }
+              },
+              reject
+            );
+          });
+        } catch (e) {
+          lastErr = e;
+          console.warn(`Campus GLB load attempt ${attempt} failed:`, e);
+        }
+      }
+      throw lastErr;
+    };
+
+    const gltf = await loadCampusWithRetry(3);
 
     await skinPromise;
 
@@ -817,9 +855,10 @@ canvas.addEventListener(
   { passive: false }
 );
 
-// Touch Joystick for mobile/tablets
+// Touch Joystick only for genuine coarse-pointer mobile/tablet devices (not desktop laptops)
 const touchInput = { x: 0, y: 0 };
-const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const isTouchDevice =
+  window.matchMedia?.('(pointer: coarse)').matches && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
 if (isTouchDevice) {
   document.getElementById('touch-controls').classList.remove('hidden');
   const joyZone = document.getElementById('joystick-zone');
