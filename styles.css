@@ -302,6 +302,26 @@ html, body {
   color: #d28100;
   font-weight: 800;
 }
+.detail-stream-pill {
+  padding: 6px 13px;
+  font-size: 12px;
+  color: #1c5a3c;
+  background: rgba(240, 252, 246, 0.9);
+  border-color: rgba(42, 180, 108, 0.4);
+  cursor: default;
+}
+.stream-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(42, 180, 108, 0.28);
+  border-top-color: #2ab46c;
+  animation: spin 0.85s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 
 /* Top Right */
 .hud-top-right {

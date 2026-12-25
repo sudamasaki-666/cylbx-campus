@@ -59,6 +59,8 @@ const helpQuickGridEl = document.getElementById('help-quick-grid');
 const versionInfoTitleEl = document.getElementById('version-info-title');
 const versionInfoNotesEl = document.getElementById('version-info-notes');
 const btnCheckUpdate = document.getElementById('btn-check-update');
+const detailStreamPillEl = document.getElementById('detail-stream-pill');
+const detailStreamTextEl = document.getElementById('detail-stream-text');
 
 const sfx = new SoundFX();
 
@@ -128,9 +130,9 @@ const TIME_MODES = [
     sunColor: new THREE.Color(0xfff5e2),
     sunIntensity: 2.65,
     sunDir: new THREE.Vector3(-0.65, 0.62, 0.44).normalize(),
-    hemiSky: new THREE.Color(0xbce0ff),
-    hemiGround: new THREE.Color(0x8a937d),
-    hemiIntensity: 1.15,
+    hemiSky: new THREE.Color(0xc8e6ff),
+    hemiGround: new THREE.Color(0x9ea792),
+    hemiIntensity: 1.32,
     exposure: 1.06,
     cloudAlpha: 0.72,
     starAlpha: 0.0,
@@ -504,16 +506,16 @@ function setProgress(pct, text) {
   loadingStatus.textContent = text;
 }
 
-function optimizeLoadedScene(root) {
+function optimizeLoadedScene(root, buildCollider = true) {
   root.updateMatrixWorld(true);
 
   const solidGeos = [];
   const instanceBuckets = new Map();
   const nodesToRemove = [];
 
-  const solidRoot = root.getObjectByName('Campus_Solid');
-  const decorRoot = root.getObjectByName('Campus_Decor');
-  const dedicatedCollider = root.getObjectByName('Campus_Collider');
+  const solidRoot = root.getObjectByName('Campus_Solid') || root.getObjectByName('Campus_Core');
+  const decorRoot = root.getObjectByName('Campus_Decor') || root.getObjectByName('Campus_Details');
+  const dedicatedCollider = buildCollider ? root.getObjectByName('Campus_Collider') : null;
   const hasDedicatedCollider = Boolean(dedicatedCollider);
 
   function isUnder(obj, ancestor) {
@@ -551,6 +553,10 @@ function optimizeLoadedScene(root) {
       if (m.transparent || m.opacity < 0.99) {
         m.depthWrite = false;
       }
+      const mname = m.name || '';
+      if (/叶|藤|草|篱|竹|树|绿|帘|花|玻璃|窗|Foliage|Leaf|Grass|Palm|Vine/i.test(mname)) {
+        m.side = THREE.DoubleSide;
+      }
       if (m.emissive && m.emissiveIntensity > 0.05) {
         const lum = m.emissive.r + m.emissive.g + m.emissive.b;
         if (lum > 0.05) {
@@ -561,14 +567,20 @@ function optimizeLoadedScene(root) {
 
     const isMountain = obj.name.includes('西岩山') || obj.name.includes('远景');
     const isIndoorProp =
-      obj.name.includes('学室') || obj.name.includes('自然枝叶') || obj.name.includes('课桌') || obj.name.includes('弯板椅');
+      obj.name.includes('学室') ||
+      obj.name.includes('自然枝叶') ||
+      obj.name.includes('课桌') ||
+      obj.name.includes('弯板椅') ||
+      obj.name.includes('课本') ||
+      obj.name.includes('吊扇') ||
+      obj.name.includes('日光灯');
 
     obj.receiveShadow = !isMountain;
     obj.castShadow = !isMountain && !isIndoorProp;
 
     const inSolid = solidRoot ? isUnder(obj, solidRoot) : !isUnder(obj, decorRoot);
 
-    if (!hasDedicatedCollider && inSolid) {
+    if (buildCollider && !hasDedicatedCollider && inSolid) {
       const posAttr = obj.geometry.attributes.position;
       if (posAttr && posAttr.count >= 3) {
         let g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
@@ -580,7 +592,7 @@ function optimizeLoadedScene(root) {
       }
     }
 
-    // Batch repeated identical meshes (both decor & solid) into InstancedMesh to slash draw calls!
+    // Batch repeated identical meshes into InstancedMesh (crushes draw calls for trees, desks, chairs, books, fans!)
     if (!Array.isArray(obj.material) && obj.material) {
       const key = `${obj.geometry.uuid}_${obj.material.uuid}`;
       let bucket = instanceBuckets.get(key);
@@ -614,19 +626,20 @@ function optimizeLoadedScene(root) {
     if (m.parent) m.parent.remove(m);
   }
 
-  if (solidGeos.length > 0) {
+  if (buildCollider && solidGeos.length > 0) {
     const merged = solidGeos.length === 1 ? solidGeos[0] : mergeGeometries(solidGeos, false);
     if (solidGeos.length > 1) solidGeos.forEach((g) => g.dispose());
     if (merged) {
-      // strategy: 0 (CENTER) builds 3x faster with near-zero main-thread freeze
       merged.boundsTree = new MeshBVH(merged, { strategy: 0, maxLeafTris: 16 });
       colliderMesh = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
       colliderMesh.name = 'Campus_BVH_Collider';
       scene.add(colliderMesh);
       console.log(
-        `Campus ready! BVH tris: ${(merged.attributes.position.count / 3).toLocaleString()}, instanced: ${instancedTotal} -> ${instancedBatches} batches`
+        `Campus core ready! BVH tris: ${(merged.attributes.position.count / 3).toLocaleString()}, instanced: ${instancedTotal} -> ${instancedBatches} batches`
       );
     }
+  } else {
+    console.log(`Campus details streamed! Instanced: ${instancedTotal} -> ${instancedBatches} batches`);
   }
 }
 
@@ -635,6 +648,64 @@ let mapImageReady = false;
 mapImage.onload = () => {
   mapImageReady = true;
 };
+
+async function loadGltfWithRetry(url, onProgress, maxAttempts = 3) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      if (attempt > 1) {
+        await new Promise((r) => setTimeout(r, 800 * attempt));
+      }
+      const reqUrl = attempt === 1 ? url : `${url}&r=${attempt}`;
+      return await new Promise((resolve, reject) => {
+        gltfLoader.load(reqUrl, resolve, onProgress, reject);
+      });
+    } catch (e) {
+      lastErr = e;
+      console.warn(`GLB load attempt ${attempt} failed for ${url}:`, e);
+    }
+  }
+  throw lastErr;
+}
+
+async function streamCampusDetails(vTag) {
+  const packs = [
+    { url: `./assets/campus_gardens.glb?v=${encodeURIComponent(vTag)}`, label: '爬山虎中庭与园林植被' },
+    { url: `./assets/campus_interiors.glb?v=${encodeURIComponent(vTag)}`, label: '完整教室课桌与室内场馆' },
+  ];
+  detailStreamPillEl.classList.remove('hidden');
+  let loadedCount = 0;
+  for (let i = 0; i < packs.length; i++) {
+    const p = packs[i];
+    detailStreamTextEl.textContent = `后台加载 ${p.label}（${i + 1}/${packs.length}）…`;
+    try {
+      const detGltf = await loadGltfWithRetry(
+        p.url,
+        (xhr) => {
+          if (xhr.lengthComputable) {
+            const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+            const mb = (xhr.loaded / 1048576).toFixed(1);
+            const tot = (xhr.total / 1048576).toFixed(1);
+            detailStreamTextEl.textContent = `后台加载 ${p.label}… ${pct}% (${mb}/${tot}MB)`;
+          }
+        },
+        3
+      );
+      scene.add(detGltf.scene);
+      optimizeLoadedScene(detGltf.scene, false);
+      applyTimeMode(currentTimeIdx, false);
+      loadedCount++;
+    } catch (err) {
+      console.warn(`Background stream failed for ${p.label}:`, err);
+    }
+  }
+  if (loadedCount === packs.length) {
+    detailStreamPillEl.classList.add('hidden');
+    showToast('🌿 全校原版完整教室课桌与爬山虎中庭已加载完毕！', 3400);
+  } else {
+    detailStreamTextEl.textContent = '部分精细资源加载中断（刷新可补全）';
+  }
+}
 
 async function loadCampus() {
   try {
@@ -660,53 +731,32 @@ async function loadCampus() {
     } catch {}
     syncSkinUI(savedSkin);
 
-    setProgress(12, '正在加载奶龙校服角色与校园三维模型…');
+    setProgress(12, '正在加载奶龙校服与主校园核心场景…');
     const skinPromise = character.init(vTag, savedSkin);
 
-    const campusUrl = `./assets/campus.glb?v=${encodeURIComponent(vTag)}`;
-    const loadCampusWithRetry = async (maxAttempts = 3) => {
-      let lastErr = null;
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        try {
-          if (attempt > 1) {
-            setProgress(12, `网络波动，正在自动重试加载校园模型（第 ${attempt}/${maxAttempts} 次）…`);
-            await new Promise((r) => setTimeout(r, 800 * attempt));
-          }
-          const retryUrl = attempt === 1 ? campusUrl : `${campusUrl}&r=${attempt}`;
-          return await new Promise((resolve, reject) => {
-            gltfLoader.load(
-              retryUrl,
-              resolve,
-              (xhr) => {
-                if (xhr.lengthComputable) {
-                  const pct = 12 + (xhr.loaded / xhr.total) * 70;
-                  const mb = (xhr.loaded / 1048576).toFixed(1);
-                  const tot = (xhr.total / 1048576).toFixed(1);
-                  setProgress(pct, `正在加载校园模型… ${mb} / ${tot} MB`);
-                }
-              },
-              reject
-            );
-          });
-        } catch (e) {
-          lastErr = e;
-          console.warn(`Campus GLB load attempt ${attempt} failed:`, e);
+    const coreUrl = `./assets/campus_core.glb?v=${encodeURIComponent(vTag)}`;
+    const gltf = await loadGltfWithRetry(
+      coreUrl,
+      (xhr) => {
+        if (xhr.lengthComputable) {
+          const pct = 12 + (xhr.loaded / xhr.total) * 72;
+          const mb = (xhr.loaded / 1048576).toFixed(1);
+          const tot = (xhr.total / 1048576).toFixed(1);
+          setProgress(pct, `正在加载主校园场景… ${mb} / ${tot} MB`);
         }
-      }
-      throw lastErr;
-    };
-
-    const gltf = await loadCampusWithRetry(3);
+      },
+      3
+    );
 
     await skinPromise;
 
-    setProgress(82, '正在优化植被、教室实例化与构建碰撞网格…');
-    await new Promise((r) => setTimeout(r, 30));
+    setProgress(88, '正在构建轻量碰撞网格与实例化植被…');
+    await new Promise((r) => setTimeout(r, 25));
 
     scene.add(gltf.scene);
-    optimizeLoadedScene(gltf.scene);
+    optimizeLoadedScene(gltf.scene, true);
 
-    setProgress(94, '正在校准 12 处校园地标与打卡印章…');
+    setProgress(95, '正在校准 12 处校园地标与打卡印章…');
     await new Promise((r) => setTimeout(r, 20));
 
     for (const lm of LANDMARKS) {
@@ -722,7 +772,6 @@ async function loadCampus() {
     teleportToLandmark(LANDMARKS[0], false);
     rebuildUILists();
 
-    // Detect if this visitor automatically upgraded from an older version!
     let prevVersion = null;
     try {
       prevVersion = localStorage.getItem(SEEN_VERSION_KEY);
@@ -734,11 +783,13 @@ async function loadCampus() {
       loadingScreen.classList.add('fade-out');
       hud.classList.remove('hidden');
       if (prevVersion && prevVersion !== currentManifest.version) {
-        showToast(`✨ 已自动更新至 v${currentManifest.version}：${currentManifest.modelName}`, 4200);
+        showToast(`✨ 已自动更新至 v${currentManifest.version}：原版完整建模 + 分段极速加载`, 4000);
       } else {
         showToast('🎒 欢迎来到潮阳林百欣中学！按 WASD 漫游，按 C 换校服，双击空格飞行', 3400);
       }
-    }, 300);
+      // Stream Stage-2 lossless details (full ivy courtyard, intact classroom desks/chairs/books, bleachers) in background!
+      streamCampusDetails(vTag);
+    }, 280);
   } catch (err) {
     console.error('Failed to load campus:', err);
     loadingStatus.textContent = `加载失败：${err.message || err}`;
