@@ -1,0 +1,5 @@
+.netlify
+启动网页游戏.bat
+.DS_Store
+Thumbs.db
+*.log

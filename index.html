@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>奶龙游百欣 · 潮阳林百欣中学 3D 校园漫游</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/loaders/GLTFLoader": "./vendor/GLTFLoader.js",
+        "three/loaders/DRACOLoader": "./vendor/DRACOLoader.js",
+        "three/utils/BufferGeometryUtils": "./vendor/BufferGeometryUtils.js",
+        "three-mesh-bvh": "./vendor/three-mesh-bvh.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Loading Overlay -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-bg"></div>
+    <div class="loading-card">
+      <div class="loading-avatar">
+        <svg viewBox="0 0 64 64" width="68" height="68" aria-hidden="true">
+          <defs>
+            <radialGradient id="nailongHead" cx="45%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#ffe047"/>
+              <stop offset="100%" stop-color="#f2a90d"/>
+            </radialGradient>
+          </defs>
+          <!-- Uniform shoulders -->
+          <path d="M10 60 C10 42 18 35 32 35 C46 35 54 42 54 60 Z" fill="#f3f6fc" stroke="#1b2c4e" stroke-width="2"/>
+          <path d="M18 48 L46 48" stroke="#1b2c4e" stroke-width="3"/>
+          <path d="M17 53 L47 53" stroke="#1b2c4e" stroke-width="3"/>
+          <circle cx="40" cy="42" r="3.4" fill="#d1262c"/>
+          <!-- Collar -->
+          <path d="M22 35 L32 41 L42 35 L40 31 L24 31 Z" fill="#1b2c4e"/>
+          <!-- Head -->
+          <path d="M22 35 C22 18 25 9 32 9 C39 9 42 18 42 35 Z" fill="url(#nailongHead)"/>
+          <circle cx="27" cy="20" r="3.6" fill="#5e9644"/>
+          <circle cx="37" cy="20" r="3.6" fill="#5e9644"/>
+          <circle cx="27" cy="20" r="2.2" fill="#111618"/>
+          <circle cx="37" cy="20" r="2.2" fill="#111618"/>
+          <circle cx="27.8" cy="19.1" r="0.9" fill="#fff"/>
+          <circle cx="37.8" cy="19.1" r="0.9" fill="#fff"/>
+          <path d="M28 26 Q32 28.4 36 26" fill="none" stroke="#6d3300" stroke-width="1.7" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <h1>奶龙游百欣</h1>
+      <p class="loading-subtitle">汕头市潮阳林百欣中学 · 3D 实景校园漫游</p>
+      <div id="loading-version" class="loading-version">正在检查最新版本…</div>
+      <div class="progress-track">
+        <div id="loading-bar" class="progress-bar"></div>
+      </div>
+      <div id="loading-status" class="loading-status">正在加载校园三维模型…</div>
+    </div>
+  </div>
+
+  <!-- HUD Layer -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Left: Brand, Location Dropdown & Stamp Counter -->
+    <div class="hud-top-left">
+      <div class="brand-row">
+        <div class="brand-pill" id="btn-home" title="回到校门 (R)">
+          <div class="mini-avatar" id="hud-avatar-wrap">
+            <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true">
+              <circle cx="32" cy="32" r="30" fill="#e5f4ff"/>
+              <path id="avatar-jacket" d="M12 60 C12 43 19 36 32 36 C45 36 52 43 52 60 Z" fill="#f3f6fc" stroke="#1b2c4e" stroke-width="2"/>
+              <path id="avatar-stripe1" d="M18 48 L46 48" stroke="#1b2c4e" stroke-width="2.8"/>
+              <path id="avatar-stripe2" d="M18 53 L46 53" stroke="#1b2c4e" stroke-width="2.8"/>
+              <circle cx="40" cy="43" r="3.2" fill="#d1262c"/>
+              <path d="M23 36 L32 41 L41 36 L39 32 L25 32 Z" fill="#1b2c4e"/>
+              <path d="M23 36 C23 20 26 11 32 11 C38 11 41 20 41 36 Z" fill="#f9c326"/>
+              <circle cx="27.5" cy="21" r="3.2" fill="#5e9644"/>
+              <circle cx="36.5" cy="21" r="3.2" fill="#5e9644"/>
+              <circle cx="27.5" cy="21" r="2" fill="#111618"/>
+              <circle cx="36.5" cy="21" r="2" fill="#111618"/>
+              <path d="M28.5 27 Q32 29 35.5 27" fill="none" stroke="#6d3300" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title">奶龙游百欣</div>
+            <div class="brand-sub"><span class="loc-pin">📍</span> <span id="current-zone">潮阳林百欣中学</span></div>
+          </div>
+        </div>
+
+        <div class="dropdown-wrap">
+          <button id="btn-teleport-menu" class="glass-pill dropdown-btn" type="button" title="快速传送地标">
+            <span class="pin-dot"></span>
+            <span id="teleport-current">学校正门</span>
+            <span class="chev">▾</span>
+          </button>
+          <div id="teleport-dropdown" class="dropdown-panel hidden"></div>
+        </div>
+      </div>
+
+      <button id="btn-stamps" class="glass-pill stamp-pill" type="button" title="查看校园打卡印章">
+        <span class="stamp-icon">🏅</span>
+        <span>校园印章</span>
+        <strong id="stamp-counter">0 / 12</strong>
+      </button>
+    </div>
+
+    <!-- Top Right: Controls including Skin Switcher -->
+    <div class="hud-top-right">
+      <div class="dropdown-wrap">
+        <button id="btn-skin" class="glass-pill action-btn skin-btn" type="button" title="切换人物校服皮肤 (C)">
+          <span>👕</span><span id="skin-label">旧校服</span><kbd>C</kbd>
+        </button>
+        <div id="skin-dropdown" class="dropdown-panel skin-panel hidden">
+          <button class="skin-option active" data-skin="old" type="button">
+            <span class="skin-swatch swatch-old"></span>
+            <span class="skin-info">
+              <strong>旧校服</strong>
+              <small>经典白蓝双杠校服（默认）</small>
+            </span>
+            <span class="skin-check">✓</span>
+          </button>
+          <button class="skin-option" data-skin="new" type="button">
+            <span class="skin-swatch swatch-new"></span>
+            <span class="skin-info">
+              <strong>新校服</strong>
+              <small>晴空蓝运动校服</small>
+            </span>
+            <span class="skin-check">✓</span>
+          </button>
+        </div>
+      </div>
+      <button id="btn-map" class="glass-pill action-btn" type="button" title="打开校园全图 (M)">
+        <span>🗺</span><span>地图</span><kbd>M</kbd>
+      </button>
+      <button id="btn-view" class="glass-pill action-btn" type="button" title="切换视角 (V)">
+        <span>🎥</span><span id="view-label">第三人称</span><kbd>V</kbd>
+      </button>
+      <button id="btn-time" class="glass-pill action-btn" type="button" title="切换光照时段 (T)">
+        <span id="time-icon">☀️</span><span id="time-label">日景</span><kbd>T</kbd>
+      </button>
+      <button id="btn-photo" class="glass-pill icon-btn" type="button" title="拍照留念 (P)">📷</button>
+      <button id="btn-audio" class="glass-pill icon-btn" type="button" title="开关音效">🔊</button>
+      <button id="btn-fullscreen" class="glass-pill icon-btn" type="button" title="全屏显示">⛶</button>
+      <button id="btn-help" class="glass-pill icon-btn" type="button" title="漫游指南与版本 (?)">?</button>
+    </div>
+
+    <!-- Center Toast & Stamp Prompt -->
+    <div id="toast" class="toast hidden"></div>
+    <div id="nearby-prompt" class="nearby-prompt hidden">
+      <span class="prompt-badge">打卡点</span>
+      <span id="nearby-name">潮阳林百欣校门</span>
+      <span class="prompt-hint">靠近自动集章</span>
+    </div>
+
+    <!-- Bottom Left: State Badge -->
+    <div class="hud-bottom-left">
+      <div id="state-pill" class="dark-pill state-pill">
+        <span class="state-dot"></span>
+        <span id="state-text">步行</span>
+      </div>
+      <div class="dark-pill key-hints" id="key-hints">
+        <span><kbd>WASD</kbd> 移动</span>
+        <span><kbd>拖动</kbd> 视角</span>
+        <span><kbd>Shift</kbd> 奔跑</span>
+        <span><kbd>空格</kbd> 跳跃</span>
+        <span><kbd>双击空格</kbd> 飞行</span>
+        <span><kbd>C</kbd> 换校服</span>
+      </div>
+    </div>
+
+    <!-- Bottom Right: Circular Live Minimap -->
+    <div id="minimap-container" class="minimap-container" title="点击打开校园全图 (M)">
+      <div class="minimap-north">北</div>
+      <canvas id="minimap-canvas" width="240" height="240"></canvas>
+      <div id="minimap-zone" class="minimap-zone">校门广场</div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="joystick-zone" class="joystick-zone">
+        <div class="joystick-base">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-fly" class="touch-btn" type="button">飞行</button>
+        <button id="touch-jump" class="touch-btn primary" type="button">跳跃</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Interactive Campus Map Modal -->
+  <div id="modal-map" class="modal-backdrop hidden">
+    <div class="modal-card map-modal">
+      <div class="modal-header">
+        <div>
+          <h2>潮阳林百欣中学 · 校园全景导览图</h2>
+          <p class="modal-sub">点击任意地标图标或图上任意位置，即可瞬移前往</p>
+        </div>
+        <button class="modal-close" data-close="modal-map" type="button">✕</button>
+      </div>
+      <div class="map-body">
+        <div class="map-canvas-wrap" id="fullmap-wrap">
+          <img id="fullmap-img" src="./assets/campus_map.jpg" alt="校园总平面图" draggable="false" />
+          <div id="fullmap-markers" class="fullmap-markers"></div>
+          <div id="fullmap-player" class="fullmap-player" title="当前位置"></div>
+        </div>
+        <div class="map-sidebar">
+          <div class="sidebar-title">校园打卡地标（点击传送）</div>
+          <div id="map-landmark-list" class="map-landmark-list"></div>
+          <button id="btn-aerial-tour" class="primary-btn full-width" type="button">🛸 切换高空航拍俯瞰</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stamp Passport Modal -->
+  <div id="modal-stamps" class="modal-backdrop hidden">
+    <div class="modal-card stamps-modal">
+      <div class="modal-header">
+        <div>
+          <h2>校园印章手账 <span id="stamps-modal-count" class="badge-pill">0 / 12</span></h2>
+          <p class="modal-sub">走近校园中闪耀的金色打卡光柱即可收集对应建筑印章</p>
+        </div>
+        <button class="modal-close" data-close="modal-stamps" type="button">✕</button>
+      </div>
+      <div id="stamps-grid" class="stamps-grid"></div>
+    </div>
+  </div>
+
+  <!-- Help / Guide & Version Modal -->
+  <div id="modal-help" class="modal-backdrop hidden">
+    <div class="modal-card help-modal">
+      <div class="modal-header">
+        <h2>漫游指南</h2>
+        <button class="modal-close" data-close="modal-help" type="button">✕</button>
+      </div>
+      <div class="help-quick-grid" id="help-quick-grid"></div>
+      <div class="help-text">
+        <p><strong>基础移动：</strong><code>WASD</code> 或方向键行走，按住 <code>Shift</code> 奔跑；按住鼠标左键拖动环视，滚轮缩放远近。</p>
+        <p><strong>跳跃与飞行：</strong><code>空格</code> 跳跃，<strong>双击空格</strong> 或按 <code>F</code> 切换飞行模式；飞行时 <code>空格</code> 上升、<code>Shift</code> 下降、<code>E</code> 加速、<code>F</code> 降落。</p>
+        <p><strong>换装与快捷：</strong>点右上角 <code>👕 校服</code> 或按 <code>C</code> 自由切换 <strong>旧校服 / 新校服</strong>；<code>M</code> 全景地图瞬移，<code>V</code> 切换视角，<code>T</code> 切换日景/黄昏/夜景，<code>P</code> 拍照，<code>H</code> 隐藏界面，<code>R</code> 返回校门。</p>
+        <p><strong>彩蛋探索：</strong>可走进教学楼教室参观课桌黑板、穿过地下通道直达生活区宿舍与食堂，还能打卡全新<strong>科学楼西庭半圆梯</strong>与<strong>爬山虎打卡中庭</strong>！</p>
+      </div>
+      <div class="version-box">
+        <div class="version-box-row">
+          <span id="version-info-title">当前版本：v1.0.0</span>
+          <button id="btn-check-update" class="mini-btn" type="button">🔄 检查更新</button>
+        </div>
+        <div id="version-info-notes" class="version-notes">自动更新已开启，新版本上线后打开网页即自动加载。</div>
+      </div>
+      <button class="primary-btn full-width" data-close="modal-help" type="button">开始探索百欣校园</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
