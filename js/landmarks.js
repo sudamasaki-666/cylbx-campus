@@ -131,9 +131,9 @@ export const LANDMARKS = [
     shortName: '爬山虎中庭',
     emoji: '🌿',
     desc: '绿意盎然的爬山虎藤毯双墙与双色马赛克廊柱打卡中庭',
-    spawn: [55.6, 0.2, -73.0],
+    spawn: [55.6, 0.2, -72.0],
     stampPos: [55.6, 0.2, -65.0],
-    yaw: Math.PI,
+    yaw: 2.75,
   },
   {
     id: 'canteen',

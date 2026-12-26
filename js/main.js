@@ -377,7 +377,7 @@ async function switchSkin(targetId, announce = true) {
   }
 }
 
-const CAPSULE_RADIUS = 0.36;
+const CAPSULE_RADIUS = 0.38;
 const CAPSULE_HEIGHT = 1.5;
 
 const player = {
@@ -481,21 +481,24 @@ function updateBeaconVisual(id) {
 }
 
 // ============================================================
-// Collision Mesh (MeshBVH)
+// Multi-Stage Exact Collision Meshes (MeshBVH[] — ZERO holes!)
 // ============================================================
-let colliderMesh = null;
+const colliderMeshes = [];
 const raycaster = new THREE.Raycaster();
 raycaster.firstHitOnly = true;
 
 function sampleGroundHeight(x, z, startY = 80) {
-  if (!colliderMesh) return 0.15;
+  if (colliderMeshes.length === 0) return 0.15;
   raycaster.set(new THREE.Vector3(x, startY, z), new THREE.Vector3(0, -1, 0));
   raycaster.far = 160;
-  const hits = raycaster.intersectObject(colliderMesh, false);
-  if (hits.length > 0) {
-    return hits[0].point.y;
+  let bestY = -Infinity;
+  for (const cm of colliderMeshes) {
+    const hits = raycaster.intersectObject(cm, false);
+    if (hits.length > 0 && hits[0].point.y > bestY) {
+      bestY = hits[0].point.y;
+    }
   }
-  return 0.15;
+  return bestY > -1e5 ? bestY : 0.15;
 }
 
 // ============================================================
@@ -513,8 +516,8 @@ function optimizeLoadedScene(root, buildCollider = true) {
   const instanceBuckets = new Map();
   const nodesToRemove = [];
 
-  const solidRoot = root.getObjectByName('Campus_Solid') || root.getObjectByName('Campus_Core');
-  const decorRoot = root.getObjectByName('Campus_Decor') || root.getObjectByName('Campus_Details');
+  const solidRoot = root.getObjectByName('Stage_Solid') || root.getObjectByName('Campus_Solid') || root.getObjectByName('Campus_Core');
+  const decorRoot = root.getObjectByName('Stage_Decor') || root.getObjectByName('Campus_Decor');
   const dedicatedCollider = buildCollider ? root.getObjectByName('Campus_Collider') : null;
   const hasDedicatedCollider = Boolean(dedicatedCollider);
 
@@ -554,7 +557,7 @@ function optimizeLoadedScene(root, buildCollider = true) {
         m.depthWrite = false;
       }
       const mname = m.name || '';
-      if (/叶|藤|草|篱|竹|树|绿|帘|花|玻璃|窗|Foliage|Leaf|Grass|Palm|Vine/i.test(mname)) {
+      if (/叶|藤|爬山虎|草|篱|竹|树|绿|帘|花|玻璃|窗|Foliage|Leaf|Grass|Palm|Vine|Hedge|Flower/i.test(mname)) {
         m.side = THREE.DoubleSide;
       }
       if (m.emissive && m.emissiveIntensity > 0.05) {
@@ -631,15 +634,19 @@ function optimizeLoadedScene(root, buildCollider = true) {
     if (solidGeos.length > 1) solidGeos.forEach((g) => g.dispose());
     if (merged) {
       merged.boundsTree = new MeshBVH(merged, { strategy: 0, maxLeafTris: 16 });
-      colliderMesh = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
-      colliderMesh.name = 'Campus_BVH_Collider';
-      scene.add(colliderMesh);
+      const cm = new THREE.Mesh(
+        merged,
+        new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
+      );
+      cm.name = `Campus_BVH_Collider_${colliderMeshes.length}`;
+      scene.add(cm);
+      colliderMeshes.push(cm);
       console.log(
-        `Campus core ready! BVH tris: ${(merged.attributes.position.count / 3).toLocaleString()}, instanced: ${instancedTotal} -> ${instancedBatches} batches`
+        `BVH collider #${colliderMeshes.length} ready! tris: ${(merged.attributes.position.count / 3).toLocaleString()}, instanced: ${instancedTotal} -> ${instancedBatches} batches`
       );
     }
   } else {
-    console.log(`Campus details streamed! Instanced: ${instancedTotal} -> ${instancedBatches} batches`);
+    console.log(`Stage loaded! Instanced: ${instancedTotal} -> ${instancedBatches} batches`);
   }
 }
 
@@ -670,38 +677,47 @@ async function loadGltfWithRetry(url, onProgress, maxAttempts = 3) {
 
 async function streamCampusDetails(vTag) {
   const packs = [
-    { url: `./assets/campus_gardens.glb?v=${encodeURIComponent(vTag)}`, label: '爬山虎中庭与园林植被' },
-    { url: `./assets/campus_interiors.glb?v=${encodeURIComponent(vTag)}`, label: '完整教室课桌与室内场馆' },
+    { url: `./assets/campus_gardens.glb?v=${encodeURIComponent(vTag)}`, label: '爬山虎中庭与花草园林', loaded: 0, total: 29 * 1048576 },
+    { url: `./assets/campus_interiors.glb?v=${encodeURIComponent(vTag)}`, label: '完整教室与室内场馆', loaded: 0, total: 24 * 1048576 },
   ];
   detailStreamPillEl.classList.remove('hidden');
-  let loadedCount = 0;
-  for (let i = 0; i < packs.length; i++) {
-    const p = packs[i];
-    detailStreamTextEl.textContent = `后台加载 ${p.label}（${i + 1}/${packs.length}）…`;
-    try {
-      const detGltf = await loadGltfWithRetry(
-        p.url,
-        (xhr) => {
-          if (xhr.lengthComputable) {
-            const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
-            const mb = (xhr.loaded / 1048576).toFixed(1);
-            const tot = (xhr.total / 1048576).toFixed(1);
-            detailStreamTextEl.textContent = `后台加载 ${p.label}… ${pct}% (${mb}/${tot}MB)`;
-          }
-        },
-        3
-      );
-      scene.add(detGltf.scene);
-      optimizeLoadedScene(detGltf.scene, false);
-      applyTimeMode(currentTimeIdx, false);
-      loadedCount++;
-    } catch (err) {
-      console.warn(`Background stream failed for ${p.label}:`, err);
-    }
-  }
-  if (loadedCount === packs.length) {
+  const updateCombinedStatus = () => {
+    const sumLoaded = packs.reduce((a, p) => a + p.loaded, 0);
+    const sumTotal = packs.reduce((a, p) => a + p.total, 0);
+    const pct = Math.min(99, Math.round((sumLoaded / Math.max(1, sumTotal)) * 100));
+    detailStreamTextEl.textContent = `后台加载满墙爬山虎、花草与教室… ${pct}%`;
+  };
+  updateCombinedStatus();
+
+  let okCount = 0;
+  await Promise.all(
+    packs.map(async (p) => {
+      try {
+        const detGltf = await loadGltfWithRetry(
+          p.url,
+          (xhr) => {
+            p.loaded = xhr.loaded;
+            if (xhr.lengthComputable && xhr.total > 0) p.total = xhr.total;
+            updateCombinedStatus();
+          },
+          3
+        );
+        p.loaded = p.total;
+        updateCombinedStatus();
+        scene.add(detGltf.scene);
+        // Build exact BVH collider for this stage's Stage_Solid walls/floors/pillars/bleachers too!
+        optimizeLoadedScene(detGltf.scene, true);
+        applyTimeMode(currentTimeIdx, false);
+        okCount++;
+      } catch (err) {
+        console.warn(`Background stream failed for ${p.label}:`, err);
+      }
+    })
+  );
+
+  if (okCount === packs.length) {
     detailStreamPillEl.classList.add('hidden');
-    showToast('🌿 全校原版完整教室课桌与爬山虎中庭已加载完毕！', 3400);
+    showToast('🌿 全校满墙爬山虎、花草树木与完整教室已全部加载完毕！', 3400);
   } else {
     detailStreamTextEl.textContent = '部分精细资源加载中断（刷新可补全）';
   }
@@ -1075,51 +1091,101 @@ const _tempSeg = new THREE.Line3();
 const _triPoint = new THREE.Vector3();
 const _capPoint = new THREE.Vector3();
 const _deltaVec = new THREE.Vector3();
+const _prevRefVec = new THREE.Vector3();
+const _wallNormalSum = new THREE.Vector3();
 const _moveDir = new THREE.Vector3();
 const _camForward = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
+const _rayOrigin = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
 
-function resolveCapsuleCollisions(capsulePos) {
-  if (!colliderMesh || !colliderMesh.geometry.boundsTree) return { grounded: false };
+// Rock-solid multi-pass capsule depenetration that prevents clipping through even thin single-sided walls!
+function resolveCapsuleCollisions(capsulePos, prevPos) {
+  if (colliderMeshes.length === 0) {
+    return { grounded: false, hitWall: false, wallNormal: null };
+  }
 
-  const bvh = colliderMesh.geometry.boundsTree;
-  _tempSeg.start.set(capsulePos.x, capsulePos.y + CAPSULE_RADIUS, capsulePos.z);
-  _tempSeg.end.set(capsulePos.x, capsulePos.y + CAPSULE_HEIGHT - CAPSULE_RADIUS, capsulePos.z);
-
-  _tempBox.makeEmpty();
-  _tempBox.expandByPoint(_tempSeg.start);
-  _tempBox.expandByPoint(_tempSeg.end);
-  _tempBox.min.addScalar(-CAPSULE_RADIUS - 0.05);
-  _tempBox.max.addScalar(CAPSULE_RADIUS + 0.05);
-
-  const origStartY = _tempSeg.start.y;
+  const origY = capsulePos.y;
   let hitGround = false;
+  let hitWall = false;
+  _wallNormalSum.set(0, 0, 0);
 
-  bvh.shapecast({
-    intersectsBounds: (box) => box.intersectsBox(_tempBox),
-    intersectsTriangle: (tri) => {
-      const dist = tri.closestPointToSegment(_tempSeg, _triPoint, _capPoint);
-      if (dist < CAPSULE_RADIUS) {
-        const depth = CAPSULE_RADIUS - dist;
-        _deltaVec.subVectors(_capPoint, _triPoint);
-        if (_deltaVec.lengthSq() < 1e-10) {
-          tri.getNormal(_deltaVec);
-        } else {
-          _deltaVec.normalize();
-        }
-        if (_deltaVec.y > 0.45) {
-          hitGround = true;
-        }
-        _tempSeg.start.addScaledVector(_deltaVec, depth);
-        _tempSeg.end.addScaledVector(_deltaVec, depth);
-      }
-    },
-  });
+  const prevCenterX = prevPos.x;
+  const prevCenterY = prevPos.y + CAPSULE_HEIGHT * 0.5;
+  const prevCenterZ = prevPos.z;
 
-  const deltaY = _tempSeg.start.y - origStartY;
-  capsulePos.set(_tempSeg.start.x, _tempSeg.start.y - CAPSULE_RADIUS, _tempSeg.start.z);
-  if (deltaY > 0.0005) hitGround = true;
-  return { grounded: hitGround };
+  for (let iter = 0; iter < 4; iter++) {
+    _tempSeg.start.set(capsulePos.x, capsulePos.y + CAPSULE_RADIUS, capsulePos.z);
+    _tempSeg.end.set(capsulePos.x, capsulePos.y + CAPSULE_HEIGHT - CAPSULE_RADIUS, capsulePos.z);
+
+    _tempBox.makeEmpty();
+    _tempBox.expandByPoint(_tempSeg.start);
+    _tempBox.expandByPoint(_tempSeg.end);
+    _tempBox.min.addScalar(-CAPSULE_RADIUS - 0.06);
+    _tempBox.max.addScalar(CAPSULE_RADIUS + 0.06);
+
+    let maxPush = 0;
+
+    for (const cm of colliderMeshes) {
+      const bvh = cm.geometry.boundsTree;
+      if (!bvh) continue;
+      bvh.shapecast({
+        intersectsBounds: (box) => box.intersectsBox(_tempBox),
+        intersectsTriangle: (tri) => {
+          const dist = tri.closestPointToSegment(_tempSeg, _triPoint, _capPoint);
+          if (dist < CAPSULE_RADIUS) {
+            const depth = CAPSULE_RADIUS - dist;
+            _deltaVec.subVectors(_capPoint, _triPoint);
+            if (_deltaVec.lengthSq() < 1e-10) {
+              tri.getNormal(_deltaVec);
+            } else {
+              _deltaVec.normalize();
+            }
+
+            // Anti-thin-wall-flip guard: push ALWAYS points back toward the side we came from!
+            _prevRefVec.set(prevCenterX - _triPoint.x, prevCenterY - _triPoint.y, prevCenterZ - _triPoint.z);
+            if (_prevRefVec.lengthSq() > 1e-6 && _deltaVec.dot(_prevRefVec) < 0) {
+              _deltaVec.negate();
+            }
+
+            if (_deltaVec.y > 0.52) {
+              hitGround = true;
+            } else if (Math.abs(_deltaVec.y) < 0.52) {
+              hitWall = true;
+              _wallNormalSum.x += _deltaVec.x;
+              _wallNormalSum.z += _deltaVec.z;
+            }
+
+            _tempSeg.start.addScaledVector(_deltaVec, depth);
+            _tempSeg.end.addScaledVector(_deltaVec, depth);
+            if (depth > maxPush) maxPush = depth;
+          }
+        },
+      });
+    }
+
+    capsulePos.set(_tempSeg.start.x, _tempSeg.start.y - CAPSULE_RADIUS, _tempSeg.start.z);
+    if (maxPush < 0.0005) break;
+  }
+
+  if (capsulePos.y - origY > 0.001) hitGround = true;
+  if (hitWall && _wallNormalSum.lengthSq() > 1e-6) {
+    _wallNormalSum.y = 0;
+    _wallNormalSum.normalize();
+  }
+  return { grounded: hitGround, hitWall, wallNormal: hitWall ? _wallNormalSum : null };
+}
+
+function isForwardClearAt(x, y, z, dx, dz, dist) {
+  if (colliderMeshes.length === 0) return true;
+  _rayOrigin.set(x, y, z);
+  _rayDir.set(dx, 0, dz).normalize();
+  raycaster.set(_rayOrigin, _rayDir);
+  raycaster.far = dist;
+  for (const cm of colliderMeshes) {
+    if (raycaster.intersectObject(cm, false).length > 0) return false;
+  }
+  return true;
 }
 
 function updatePhysics(dt) {
@@ -1179,7 +1245,7 @@ function updatePhysics(dt) {
     return;
   }
 
-  const speed = isSprinting ? 12.2 : 6.4;
+  const speed = isSprinting ? 11.8 : 6.2;
   const targetVx = _moveDir.x * speed;
   const targetVz = _moveDir.z * speed;
   const accel = player.isGrounded ? 16.0 : 6.0;
@@ -1187,41 +1253,65 @@ function updatePhysics(dt) {
   player.vel.z = THREE.MathUtils.lerp(player.vel.z, targetVz, Math.min(1, dt * accel));
 
   const wasGrounded = player.isGrounded;
-  const substeps = 4;
+  // Dynamic micro-substeps: capsule NEVER moves more than 10cm per substep -> zero wall tunneling!
+  const estMove = Math.hypot(player.vel.x * dt, player.vel.y * dt, player.vel.z * dt);
+  const substeps = Math.max(6, Math.min(24, Math.ceil(estMove / 0.10)));
   const subDt = dt / substeps;
   let anyGrounded = false;
+  const prevStepPos = new THREE.Vector3();
 
   for (let s = 0; s < substeps; s++) {
     player.vel.y -= 24.5 * subDt;
-    if (player.vel.y < -30) player.vel.y = -30;
+    if (player.vel.y < -28) player.vel.y = -28;
 
-    const prevX = player.pos.x;
-    const prevY = player.pos.y;
-    const prevZ = player.pos.z;
-
+    prevStepPos.copy(player.pos);
     const horizStep = Math.hypot(player.vel.x * subDt, player.vel.z * subDt);
+
     player.pos.x += player.vel.x * subDt;
     player.pos.z += player.vel.z * subDt;
     player.pos.y += player.vel.y * subDt;
 
-    const res = resolveCapsuleCollisions(player.pos);
+    const res = resolveCapsuleCollisions(player.pos, prevStepPos);
     if (res.grounded) {
       anyGrounded = true;
       if (player.vel.y < 0) player.vel.y = 0;
     }
 
-    if (wasGrounded && horizStep > 0.002) {
-      const actualHoriz = Math.hypot(player.pos.x - prevX, player.pos.z - prevZ);
+    // Smooth wall sliding: remove inward velocity component pushing into a solid wall
+    if (res.hitWall && res.wallNormal) {
+      const vn = player.vel.x * res.wallNormal.x + player.vel.z * res.wallNormal.z;
+      if (vn < 0) {
+        player.vel.x -= res.wallNormal.x * vn;
+        player.vel.z -= res.wallNormal.z * vn;
+      }
+    }
+
+    // Verified stair-only step-up: ONLY climb low steps (<= 0.42m) when waist & chest ahead are 100% clear of walls!
+    if (wasGrounded && res.hitWall && horizStep > 0.002) {
+      const actualHoriz = Math.hypot(player.pos.x - prevStepPos.x, player.pos.z - prevStepPos.z);
       if (actualHoriz < horizStep * 0.45) {
-        const probePos = new THREE.Vector3(prevX + player.vel.x * subDt, prevY + 0.46, prevZ + player.vel.z * subDt);
-        resolveCapsuleCollisions(probePos);
-        const probeHoriz = Math.hypot(probePos.x - prevX, probePos.z - prevZ);
-        if (probeHoriz > actualHoriz + 0.005) {
-          const stepG = sampleGroundHeight(probePos.x, probePos.z, probePos.y + 0.4);
-          if (stepG >= prevY - 0.1 && stepG <= prevY + 0.48) {
-            player.pos.set(probePos.x, stepG + 0.01, probePos.z);
-            anyGrounded = true;
-            player.vel.y = 0;
+        const dirLen = Math.hypot(targetVx, targetVz);
+        if (dirLen > 0.5) {
+          const dx = targetVx / dirLen;
+          const dz = targetVz / dirLen;
+          const checkDist = CAPSULE_RADIUS + 0.34;
+          const waistClear = isForwardClearAt(prevStepPos.x, prevStepPos.y + 0.50, prevStepPos.z, dx, dz, checkDist);
+          const chestClear = isForwardClearAt(prevStepPos.x, prevStepPos.y + 1.15, prevStepPos.z, dx, dz, checkDist);
+          if (waistClear && chestClear) {
+            const probeX = prevStepPos.x + dx * (CAPSULE_RADIUS + 0.10);
+            const probeZ = prevStepPos.z + dz * (CAPSULE_RADIUS + 0.10);
+            const stepG = sampleGroundHeight(probeX, probeZ, prevStepPos.y + 0.45);
+            if (stepG > prevStepPos.y + 0.02 && stepG <= prevStepPos.y + 0.42) {
+              const lifted = new THREE.Vector3(
+                prevStepPos.x + dx * Math.max(horizStep, 0.04),
+                stepG + 0.015,
+                prevStepPos.z + dz * Math.max(horizStep, 0.04)
+              );
+              resolveCapsuleCollisions(lifted, prevStepPos);
+              player.pos.copy(lifted);
+              anyGrounded = true;
+              player.vel.y = 0;
+            }
           }
         }
       }
@@ -1294,16 +1384,22 @@ function updateCameraAndLights() {
       _lookTarget.z + Math.cos(player.camYaw) * hDist
     );
 
-    if (colliderMesh && player.viewMode === 'third') {
+    if (colliderMeshes.length > 0 && player.viewMode === 'third') {
       _camRayDir.subVectors(_desiredCamPos, _lookTarget);
       const maxD = _camRayDir.length();
       if (maxD > 0.1) {
         _camRayDir.divideScalar(maxD);
         raycaster.set(_lookTarget, _camRayDir);
         raycaster.far = maxD;
-        const hits = raycaster.intersectObject(colliderMesh, false);
-        if (hits.length > 0 && hits[0].distance < maxD) {
-          const pull = Math.max(0.8, hits[0].distance - 0.35);
+        let closestDist = maxD;
+        for (const cm of colliderMeshes) {
+          const hits = raycaster.intersectObject(cm, false);
+          if (hits.length > 0 && hits[0].distance < closestDist) {
+            closestDist = hits[0].distance;
+          }
+        }
+        if (closestDist < maxD) {
+          const pull = Math.max(0.8, closestDist - 0.35);
           _desiredCamPos.copy(_lookTarget).addScaledVector(_camRayDir, pull);
         }
       }
@@ -1694,7 +1790,7 @@ function animate() {
 
   skyUniforms.uTime.value = elapsed;
 
-  if (colliderMesh) {
+  if (colliderMeshes.length > 0) {
     updatePhysics(dt);
     updateStamps(elapsed);
     updateMinimap();
