@@ -141,9 +141,45 @@
       <button id="btn-view" class="glass-pill action-btn" type="button" title="切换视角 (V)">
         <span>🎥</span><span id="view-label">第三人称</span><kbd>V</kbd>
       </button>
-      <button id="btn-time" class="glass-pill action-btn" type="button" title="切换光照时段 (T)">
-        <span id="time-icon">☀️</span><span id="time-label">日景</span><kbd>T</kbd>
-      </button>
+      <div class="dropdown-wrap">
+        <button id="btn-time" class="glass-pill action-btn weather-btn" type="button" title="切换场景与天气 (T)">
+          <span id="time-icon">☀️</span><span id="time-label">日景</span><kbd>T</kbd>
+        </button>
+        <div id="weather-dropdown" class="dropdown-panel weather-panel hidden">
+          <button class="weather-option active" data-weather="day" type="button">
+            <span class="weather-opt-icon">☀️</span>
+            <span class="skin-info">
+              <strong>日景</strong>
+              <small>晴朗通透 · 原版日光</small>
+            </span>
+            <span class="skin-check">✓</span>
+          </button>
+          <button class="weather-option" data-weather="sunset" type="button">
+            <span class="weather-opt-icon">🌅</span>
+            <span class="skin-info">
+              <strong>黄昏</strong>
+              <small>暖阳晚霞 · 金色余晖</small>
+            </span>
+            <span class="skin-check">✓</span>
+          </button>
+          <button class="weather-option" data-weather="rain" type="button">
+            <span class="weather-opt-icon">🌧️</span>
+            <span class="skin-info">
+              <strong>下雨</strong>
+              <small>细雨绵绵 · 湿润反光</small>
+            </span>
+            <span class="skin-check">✓</span>
+          </button>
+          <button class="weather-option" data-weather="snow" type="button">
+            <span class="weather-opt-icon">❄️</span>
+            <span class="skin-info">
+              <strong>下雪</strong>
+              <small>漫天飘雪 · 屋顶积雪</small>
+            </span>
+            <span class="skin-check">✓</span>
+          </button>
+        </div>
+      </div>
       <button id="btn-photo" class="glass-pill icon-btn" type="button" title="拍照留念 (P)">📷</button>
       <button id="btn-audio" class="glass-pill icon-btn" type="button" title="开关音效">🔊</button>
       <button id="btn-fullscreen" class="glass-pill icon-btn" type="button" title="全屏显示">⛶</button>
@@ -245,7 +281,7 @@
       <div class="help-text">
         <p><strong>基础移动：</strong><code>WASD</code> 或方向键行走，按住 <code>Shift</code> 奔跑；按住鼠标左键拖动环视，滚轮缩放远近。</p>
         <p><strong>跳跃与飞行：</strong><code>空格</code> 跳跃，<strong>双击空格</strong> 或按 <code>F</code> 切换飞行模式；飞行时 <code>空格</code> 上升、<code>Shift</code> 下降、<code>E</code> 加速、<code>F</code> 降落。</p>
-        <p><strong>换装与快捷：</strong>点右上角 <code>👕 校服</code> 或按 <code>C</code> 自由切换 <strong>旧校服 / 新校服</strong>；<code>M</code> 全景地图瞬移，<code>V</code> 切换视角，<code>T</code> 切换日景/黄昏/夜景，<code>P</code> 拍照，<code>H</code> 隐藏界面，<code>R</code> 返回校门。</p>
+        <p><strong>换装与快捷：</strong>点右上角 <code>👕 校服</code> 或按 <code>C</code> 自由切换 <strong>旧校服 / 新校服</strong>；<code>M</code> 全景地图瞬移，<code>V</code> 切换视角，<code>T</code> 切换日景/黄昏/下雨/下雪，<code>P</code> 拍照，<code>H</code> 隐藏界面，<code>R</code> 返回校门。</p>
         <p><strong>彩蛋探索：</strong>可走进教学楼教室参观课桌黑板、穿过地下通道直达生活区宿舍与食堂，还能打卡全新<strong>科学楼西庭半圆梯</strong>与<strong>爬山虎打卡中庭</strong>！</p>
       </div>
       <div class="version-box">

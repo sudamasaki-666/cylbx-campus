@@ -40,6 +40,8 @@ const keyHintsEl = document.getElementById('key-hints');
 const viewLabelEl = document.getElementById('view-label');
 const timeIconEl = document.getElementById('time-icon');
 const timeLabelEl = document.getElementById('time-label');
+const weatherBtn = document.getElementById('btn-time');
+const weatherDropdown = document.getElementById('weather-dropdown');
 const toastEl = document.getElementById('toast');
 const nearbyPromptEl = document.getElementById('nearby-prompt');
 const nearbyNameEl = document.getElementById('nearby-name');
@@ -116,77 +118,127 @@ scene.fog = new THREE.Fog(0xcbe3f7, 260, 760);
 const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.35, 1300);
 
 // ============================================================
-// Procedural Sky Dome with Drifting Clouds & 3 Time Modes
+// Procedural Sky Dome, PMREM IBL & 4 Weather/Scene Modes (No Night!)
 // ============================================================
-const TIME_MODES = [
+const WEATHER_MODES = [
   {
     id: 'day',
     label: '日景',
     icon: '☀️',
-    topColor: new THREE.Color(0x3b8eea),
-    midColor: new THREE.Color(0x88c5f7),
-    horizonColor: new THREE.Color(0xdaf0ff),
-    fogColor: new THREE.Color(0xcce4f8),
-    sunColor: new THREE.Color(0xfff5e2),
-    sunIntensity: 2.65,
-    sunDir: new THREE.Vector3(-0.65, 0.62, 0.44).normalize(),
-    hemiSky: new THREE.Color(0xc8e6ff),
-    hemiGround: new THREE.Color(0x9ea792),
-    hemiIntensity: 1.32,
-    exposure: 1.06,
-    cloudAlpha: 0.72,
-    starAlpha: 0.0,
-    playerLight: 0.0,
+    topColor: new THREE.Color(0x4692e8),
+    midColor: new THREE.Color(0x9acff8),
+    horizonColor: new THREE.Color(0xe6f4ff),
+    fogColor: new THREE.Color(0xdcecf9),
+    fogNear: 320,
+    fogFar: 900,
+    sunColor: new THREE.Color(0xfff3df),
+    sunIntensity: 2.25,
+    // Exact Blender '01 校园 · 日景' Sun_GoldenHour direction
+    sunDir: new THREE.Vector3(-0.744, 0.552, 0.376).normalize(),
+    hemiSky: new THREE.Color(0xdcf0ff),
+    hemiGround: new THREE.Color(0xcfcab8),
+    hemiIntensity: 1.30,
+    envIntensity: 0.70,
+    exposure: 0.96,
+    cloudAlpha: 0.68,
+    cloudTint: new THREE.Color(0xffffff),
+    sunDisc: 1.0,
+    wetFactor: 0.0,
+    snowTarget: 0.0,
+    emBoost: 1.0,
   },
   {
     id: 'sunset',
     label: '黄昏',
     icon: '🌅',
-    topColor: new THREE.Color(0x2c4278),
-    midColor: new THREE.Color(0xc8746e),
-    horizonColor: new THREE.Color(0xffbd7a),
-    fogColor: new THREE.Color(0xf0b88d),
-    sunColor: new THREE.Color(0xffb366),
-    sunIntensity: 2.9,
-    sunDir: new THREE.Vector3(-0.74, 0.36, 0.56).normalize(),
-    hemiSky: new THREE.Color(0xffc99e),
-    hemiGround: new THREE.Color(0x5d4c49),
-    hemiIntensity: 0.95,
+    topColor: new THREE.Color(0x2d437a),
+    midColor: new THREE.Color(0xd1796b),
+    horizonColor: new THREE.Color(0xffc382),
+    fogColor: new THREE.Color(0xf4c397),
+    fogNear: 240,
+    fogFar: 740,
+    sunColor: new THREE.Color(0xffac5a),
+    sunIntensity: 2.65,
+    sunDir: new THREE.Vector3(-0.82, 0.28, 0.50).normalize(),
+    hemiSky: new THREE.Color(0xffcfa3),
+    hemiGround: new THREE.Color(0x886c5e),
+    hemiIntensity: 1.18,
+    envIntensity: 0.80,
     exposure: 1.04,
-    cloudAlpha: 0.65,
-    starAlpha: 0.08,
-    playerLight: 0.6,
+    cloudAlpha: 0.64,
+    cloudTint: new THREE.Color(0xffdfbf),
+    sunDisc: 1.1,
+    wetFactor: 0.0,
+    snowTarget: 0.0,
+    emBoost: 1.35,
   },
   {
-    id: 'night',
-    label: '夜景',
-    icon: '🌙',
-    topColor: new THREE.Color(0x071024),
-    midColor: new THREE.Color(0x122244),
-    horizonColor: new THREE.Color(0x1f355c),
-    fogColor: new THREE.Color(0x172848),
-    sunColor: new THREE.Color(0x9bc0ff),
-    sunIntensity: 0.85,
-    sunDir: new THREE.Vector3(0.45, 0.68, -0.58).normalize(),
-    hemiSky: new THREE.Color(0x3a588c),
-    hemiGround: new THREE.Color(0x1d232b),
-    hemiIntensity: 0.72,
-    exposure: 1.18,
-    cloudAlpha: 0.14,
-    starAlpha: 0.9,
-    playerLight: 2.4,
+    id: 'rain',
+    label: '下雨',
+    icon: '🌧️',
+    topColor: new THREE.Color(0x455669),
+    midColor: new THREE.Color(0x6c7f91),
+    horizonColor: new THREE.Color(0x9fb0bf),
+    fogColor: new THREE.Color(0x96a8b8),
+    fogNear: 72,
+    fogFar: 350,
+    sunColor: new THREE.Color(0xcce0f2),
+    sunIntensity: 0.55,
+    sunDir: new THREE.Vector3(-0.45, 0.82, 0.35).normalize(),
+    hemiSky: new THREE.Color(0xb4cadc),
+    hemiGround: new THREE.Color(0x74828c),
+    hemiIntensity: 1.38,
+    envIntensity: 0.86,
+    exposure: 0.95,
+    cloudAlpha: 0.96,
+    cloudTint: new THREE.Color(0x7e8d9c),
+    sunDisc: 0.0,
+    wetFactor: 1.0,
+    snowTarget: 0.0,
+    emBoost: 1.3,
+  },
+  {
+    id: 'snow',
+    label: '下雪',
+    icon: '❄️',
+    topColor: new THREE.Color(0x88a4c2),
+    midColor: new THREE.Color(0xc0d4e6),
+    horizonColor: new THREE.Color(0xeaf2fa),
+    fogColor: new THREE.Color(0xdee9f4),
+    fogNear: 105,
+    fogFar: 430,
+    sunColor: new THREE.Color(0xf0f6ff),
+    sunIntensity: 1.05,
+    sunDir: new THREE.Vector3(-0.55, 0.72, 0.42).normalize(),
+    hemiSky: new THREE.Color(0xe4f1ff),
+    hemiGround: new THREE.Color(0xd5e2ee),
+    hemiIntensity: 1.45,
+    envIntensity: 0.82,
+    exposure: 0.98,
+    cloudAlpha: 0.88,
+    cloudTint: new THREE.Color(0xeef5fc),
+    sunDisc: 0.16,
+    wetFactor: 0.0,
+    snowTarget: 1.0,
+    emBoost: 1.2,
   },
 ];
-let currentTimeIdx = 0;
+let currentWeatherIdx = 0;
+
+const weatherUniforms = {
+  uSnowCover: { value: 0.0 },
+};
+let snowCoverTarget = 0.0;
 
 const skyUniforms = {
-  uTopColor: { value: TIME_MODES[0].topColor.clone() },
-  uMidColor: { value: TIME_MODES[0].midColor.clone() },
-  uHorizonColor: { value: TIME_MODES[0].horizonColor.clone() },
-  uSunDir: { value: TIME_MODES[0].sunDir.clone() },
+  uTopColor: { value: WEATHER_MODES[0].topColor.clone() },
+  uMidColor: { value: WEATHER_MODES[0].midColor.clone() },
+  uHorizonColor: { value: WEATHER_MODES[0].horizonColor.clone() },
+  uSunDir: { value: WEATHER_MODES[0].sunDir.clone() },
   uTime: { value: 0 },
-  uCloudAlpha: { value: TIME_MODES[0].cloudAlpha },
-  uStarAlpha: { value: TIME_MODES[0].starAlpha },
+  uCloudAlpha: { value: WEATHER_MODES[0].cloudAlpha },
+  uCloudTint: { value: WEATHER_MODES[0].cloudTint.clone() },
+  uSunDisc: { value: WEATHER_MODES[0].sunDisc },
 };
 
 const skyMat = new THREE.ShaderMaterial({
@@ -208,7 +260,8 @@ const skyMat = new THREE.ShaderMaterial({
     uniform vec3 uSunDir;
     uniform float uTime;
     uniform float uCloudAlpha;
-    uniform float uStarAlpha;
+    uniform vec3 uCloudTint;
+    uniform float uSunDisc;
     varying vec3 vWorldDir;
 
     float hash(vec2 p) {
@@ -242,23 +295,16 @@ const skyMat = new THREE.ShaderMaterial({
       col = mix(col, uTopColor, smoothstep(0.22, 0.85, h));
 
       float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-      col += vec3(1.0, 0.92, 0.72) * pow(sunDot, 16.0) * 0.25 * (1.0 - uStarAlpha * 0.7);
-      col += vec3(1.0, 0.97, 0.88) * smoothstep(0.9985, 0.9996, sunDot) * 1.1;
+      col += vec3(1.0, 0.92, 0.74) * pow(sunDot, 16.0) * 0.24 * uSunDisc;
+      col += vec3(1.0, 0.98, 0.90) * smoothstep(0.9985, 0.9996, sunDot) * 1.1 * uSunDisc;
 
-      if (dir.y > 0.03 && uCloudAlpha > 0.01) {
-        vec2 uv = dir.xz / (dir.y + 0.22) * 1.45 + vec2(uTime * 0.012, uTime * 0.004);
+      if (dir.y > 0.02 && uCloudAlpha > 0.01) {
+        vec2 uv = dir.xz / (dir.y + 0.22) * 1.45 + vec2(uTime * 0.014, uTime * 0.005);
         float c = fbm(uv);
-        float cloud = smoothstep(0.50, 0.76, c) * smoothstep(0.03, 0.22, dir.y);
-        vec3 cloudCol = mix(vec3(1.0), uHorizonColor * 1.12, 0.35);
+        float lowThresh = mix(0.49, 0.26, clamp((uCloudAlpha - 0.65) * 3.0, 0.0, 1.0));
+        float cloud = smoothstep(lowThresh, 0.75, c) * smoothstep(0.02, 0.22, dir.y);
+        vec3 cloudCol = mix(uCloudTint, uHorizonColor * 1.06, 0.28);
         col = mix(col, cloudCol, cloud * uCloudAlpha);
-      }
-
-      if (uStarAlpha > 0.01 && dir.y > 0.05) {
-        vec2 suv = floor(dir.xz / (dir.y + 0.35) * 140.0);
-        float s = hash(suv);
-        float twinkle = 0.65 + 0.35 * sin(uTime * 3.0 + s * 60.0);
-        float star = step(0.994, s) * smoothstep(0.05, 0.35, dir.y) * twinkle;
-        col += vec3(0.92, 0.96, 1.0) * star * uStarAlpha;
       }
 
       gl_FragColor = vec4(col, 1.0);
@@ -268,11 +314,68 @@ const skyMat = new THREE.ShaderMaterial({
 const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), skyMat);
 scene.add(skyMesh);
 
-// Lights
-const hemiLight = new THREE.HemisphereLight(0xbce0ff, 0x8a937d, 1.15);
+// Procedural PMREM IBL Environment (gives gold letters, steel gates, glass windows & wet plaza crisp sky reflections!)
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+pmremGenerator.compileEquirectangularShader();
+let currentEnvRT = null;
+
+function buildEnvironmentForMode(m) {
+  const envScene = new THREE.Scene();
+  const envMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {
+      uTop: { value: m.topColor.clone() },
+      uHorizon: { value: m.horizonColor.clone() },
+      uGround: { value: m.hemiGround.clone() },
+      uSunDir: { value: m.sunDir.clone() },
+      uSunCol: { value: m.sunColor.clone() },
+      uSunDisc: { value: m.sunDisc },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uHorizon;
+      uniform vec3 uGround;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunCol;
+      uniform float uSunDisc;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        vec3 col;
+        if (d.y >= 0.0) {
+          col = mix(uHorizon * 1.14, uTop * 1.06, pow(d.y, 0.55));
+        } else {
+          col = mix(uHorizon * 0.94, uGround * 1.18, pow(-d.y, 0.6));
+        }
+        float sd = max(dot(d, normalize(uSunDir)), 0.0);
+        col += uSunCol * pow(sd, 22.0) * 1.75 * uSunDisc;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const envSphere = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), envMat);
+  envScene.add(envSphere);
+  const newRT = pmremGenerator.fromScene(envScene, 0.03);
+  envSphere.geometry.dispose();
+  envMat.dispose();
+  if (currentEnvRT) currentEnvRT.dispose();
+  currentEnvRT = newRT;
+  scene.environment = newRT.texture;
+  scene.environmentIntensity = m.envIntensity;
+}
+
+// Lights (bright architectural daylight + automatic indoor/corridor fill!)
+const hemiLight = new THREE.HemisphereLight(0xdcf0ff, 0xd6d1c4, 1.56);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff5e2, 2.65);
+const sunLight = new THREE.DirectionalLight(0xfff3df, 2.32);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 10;
@@ -282,44 +385,334 @@ sunLight.shadow.camera.left = -SHADOW_RANGE;
 sunLight.shadow.camera.right = SHADOW_RANGE;
 sunLight.shadow.camera.top = SHADOW_RANGE;
 sunLight.shadow.camera.bottom = -SHADOW_RANGE;
-sunLight.shadow.bias = -0.0008;
-sunLight.shadow.normalBias = 0.05;
+sunLight.shadow.bias = -0.0007;
+sunLight.shadow.normalBias = 0.045;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-const playerLamp = new THREE.PointLight(0xffdca0, 0.0, 22, 1.6);
-scene.add(playerLamp);
+// Automatic soft interior fill light when walking inside classrooms, corridors, tunnel, or gym
+const indoorFillLight = new THREE.PointLight(0xfff7ea, 0.0, 26, 1.25);
+scene.add(indoorFillLight);
 
 const emissiveMaterials = [];
+const wetSurfaceMaterials = [];
+const waterTextures = [];
+let playerIsIndoors = false;
 
-function applyTimeMode(idx, announce = true) {
-  currentTimeIdx = idx % TIME_MODES.length;
-  const m = TIME_MODES[currentTimeIdx];
+// ============================================================
+// 3D Dynamic Weather Systems: Rain Streaks + Ripples & Snowflakes
+// ============================================================
+const RAIN_COUNT = 3400;
+const RAIN_BOX_XZ = 48;
+const RAIN_BOX_Y = 26;
+const rainPositions = new Float32Array(RAIN_COUNT * 6);
+const rainSpeeds = new Float32Array(RAIN_COUNT);
+const rainLengths = new Float32Array(RAIN_COUNT);
+for (let i = 0; i < RAIN_COUNT; i++) {
+  const x = (Math.random() - 0.5) * RAIN_BOX_XZ;
+  const y = Math.random() * RAIN_BOX_Y;
+  const z = (Math.random() - 0.5) * RAIN_BOX_XZ;
+  const len = 0.88 + Math.random() * 0.52;
+  rainSpeeds[i] = 25.0 + Math.random() * 9.0;
+  rainLengths[i] = len;
+  rainPositions[i * 6 + 0] = x;
+  rainPositions[i * 6 + 1] = y;
+  rainPositions[i * 6 + 2] = z;
+  rainPositions[i * 6 + 3] = x - 0.12 * len;
+  rainPositions[i * 6 + 4] = y + len;
+  rainPositions[i * 6 + 5] = z - 0.07 * len;
+}
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+const rainMat = new THREE.LineBasicMaterial({
+  color: 0xe2f1ff,
+  transparent: true,
+  opacity: 0.62,
+  depthWrite: false,
+});
+const rainMesh = new THREE.LineSegments(rainGeo, rainMat);
+rainMesh.frustumCulled = false;
+rainMesh.visible = false;
+scene.add(rainMesh);
+
+// Ground Rain Splash Ripples (48 lightweight expanding water rings)
+const RIPPLE_COUNT = 48;
+const rippleRingGeo = new THREE.RingGeometry(0.72, 1.0, 18);
+rippleRingGeo.rotateX(-Math.PI / 2);
+const rippleRingMat = new THREE.MeshBasicMaterial({
+  color: 0xe6f3ff,
+  transparent: true,
+  opacity: 0.52,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+});
+const rainRipplesMesh = new THREE.InstancedMesh(rippleRingGeo, rippleRingMat, RIPPLE_COUNT);
+rainRipplesMesh.frustumCulled = false;
+rainRipplesMesh.visible = false;
+scene.add(rainRipplesMesh);
+const rippleStates = Array.from({ length: RIPPLE_COUNT }, () => ({
+  x: 0,
+  y: -999,
+  z: 0,
+  age: Math.random(),
+  dur: 0.36 + Math.random() * 0.24,
+}));
+const _rippleDummy = new THREE.Object3D();
+
+// 3D Fluffy Snowflakes (soft circular sprite texture, gentle swirling breeze)
+function createSnowflakeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  g.addColorStop(0.45, 'rgba(245,250,255,0.88)');
+  g.addColorStop(0.8, 'rgba(225,240,255,0.28)');
+  g.addColorStop(1.0, 'rgba(220,238,255,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const SNOW_COUNT = 2600;
+const SNOW_BOX_XZ = 64;
+const SNOW_BOX_Y = 30;
+const snowPositions = new Float32Array(SNOW_COUNT * 3);
+const snowSpeeds = new Float32Array(SNOW_COUNT);
+const snowPhases = new Float32Array(SNOW_COUNT);
+for (let i = 0; i < SNOW_COUNT; i++) {
+  snowPositions[i * 3 + 0] = (Math.random() - 0.5) * SNOW_BOX_XZ;
+  snowPositions[i * 3 + 1] = Math.random() * SNOW_BOX_Y;
+  snowPositions[i * 3 + 2] = (Math.random() - 0.5) * SNOW_BOX_XZ;
+  snowSpeeds[i] = 1.65 + Math.random() * 1.85;
+  snowPhases[i] = Math.random() * Math.PI * 2;
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+const snowMat = new THREE.PointsMaterial({
+  map: createSnowflakeTexture(),
+  color: 0xffffff,
+  size: 0.28,
+  transparent: true,
+  opacity: 0.90,
+  depthWrite: false,
+  sizeAttenuation: true,
+});
+const snowPoints = new THREE.Points(snowGeo, snowMat);
+snowPoints.frustumCulled = false;
+snowPoints.visible = false;
+scene.add(snowPoints);
+
+function syncWeatherUI(modeId) {
+  const m = WEATHER_MODES.find((w) => w.id === modeId) || WEATHER_MODES[0];
+  timeIconEl.textContent = m.icon;
+  timeLabelEl.textContent = m.label;
+  document.querySelectorAll('.weather-option').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.weather === m.id);
+  });
+}
+
+function applyWeatherMode(idxOrId, announce = true) {
+  let nextIdx = currentWeatherIdx;
+  if (typeof idxOrId === 'string') {
+    const found = WEATHER_MODES.findIndex((w) => w.id === idxOrId);
+    if (found >= 0) nextIdx = found;
+  } else {
+    nextIdx = ((idxOrId % WEATHER_MODES.length) + WEATHER_MODES.length) % WEATHER_MODES.length;
+  }
+  currentWeatherIdx = nextIdx;
+  const m = WEATHER_MODES[currentWeatherIdx];
+
   skyUniforms.uTopColor.value.copy(m.topColor);
   skyUniforms.uMidColor.value.copy(m.midColor);
   skyUniforms.uHorizonColor.value.copy(m.horizonColor);
   skyUniforms.uSunDir.value.copy(m.sunDir);
   skyUniforms.uCloudAlpha.value = m.cloudAlpha;
-  skyUniforms.uStarAlpha.value = m.starAlpha;
+  skyUniforms.uCloudTint.value.copy(m.cloudTint);
+  skyUniforms.uSunDisc.value = m.sunDisc;
 
   scene.background.copy(m.fogColor);
   scene.fog.color.copy(m.fogColor);
+  scene.fog.near = m.fogNear;
+  scene.fog.far = m.fogFar;
   sunLight.color.copy(m.sunColor);
   sunLight.intensity = m.sunIntensity;
   hemiLight.color.copy(m.hemiSky);
   hemiLight.groundColor.copy(m.hemiGround);
   hemiLight.intensity = m.hemiIntensity;
   renderer.toneMappingExposure = m.exposure;
-  playerLamp.intensity = m.playerLight;
 
-  const emBoost = m.id === 'night' ? 2.4 : m.id === 'sunset' ? 1.35 : 0.7;
+  buildEnvironmentForMode(m);
+
+  // Emissive lamps / screens
   for (const item of emissiveMaterials) {
-    item.mat.emissiveIntensity = item.base * emBoost;
+    item.mat.emissiveIntensity = item.base * m.emBoost;
   }
 
-  timeIconEl.textContent = m.icon;
-  timeLabelEl.textContent = m.label;
-  if (announce) showToast(`${m.icon} 已切换为「${m.label}」光照模式`);
+  // Wet outdoor ground sheen in rain mode
+  for (const item of wetSurfaceMaterials) {
+    if (m.wetFactor > 0.5) {
+      item.mat.roughness = Math.max(0.14, item.baseRoughness * 0.42);
+      item.mat.metalness = Math.min(0.28, item.baseMetalness + 0.12);
+    } else {
+      item.mat.roughness = item.baseRoughness;
+      item.mat.metalness = item.baseMetalness;
+    }
+  }
+
+  // Toggle 3D rain & snow particles + smooth roof/ground snow accumulation target
+  rainMesh.visible = m.id === 'rain';
+  rainRipplesMesh.visible = m.id === 'rain';
+  snowPoints.visible = m.id === 'snow';
+  snowCoverTarget = m.snowTarget;
+
+  sfx.setWeatherAmbience(m.id);
+  syncWeatherUI(m.id);
+  weatherDropdown.classList.add('hidden');
+  if (announce) showToast(`${m.icon} 已切换为「${m.label}」场景`);
+}
+
+function updateWeatherEffects(dt, elapsed) {
+  // Smooth snow-cover accumulation / melt transition
+  if (Math.abs(weatherUniforms.uSnowCover.value - snowCoverTarget) > 0.002) {
+    const rate = dt * 1.15;
+    weatherUniforms.uSnowCover.value = THREE.MathUtils.lerp(
+      weatherUniforms.uSnowCover.value,
+      snowCoverTarget,
+      Math.min(1, rate)
+    );
+  } else {
+    weatherUniforms.uSnowCover.value = snowCoverTarget;
+  }
+
+  // Subtle animated pond water ripples
+  if (waterTextures.length > 0) {
+    for (const wt of waterTextures) {
+      wt.offset.x = (elapsed * 0.018) % 1;
+      wt.offset.y = (elapsed * 0.012) % 1;
+    }
+  }
+
+  const modeId = WEATHER_MODES[currentWeatherIdx].id;
+  const cx = camera.position.x;
+  const cy = player.pos.y;
+  const cz = camera.position.z;
+
+  if (modeId === 'rain') {
+    const posArr = rainGeo.attributes.position.array;
+    const halfXZ = RAIN_BOX_XZ * 0.5;
+    const windX = 2.6;
+    const windZ = 1.4;
+    const minY = cy - 3.0;
+    const maxY = cy + RAIN_BOX_Y - 3.0;
+
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const idx = i * 6;
+      const spd = rainSpeeds[i];
+      const len = rainLengths[i];
+      let x = posArr[idx] + windX * dt;
+      let y = posArr[idx + 1] - spd * dt;
+      let z = posArr[idx + 2] + windZ * dt;
+
+      if (y < minY) {
+        y = maxY - Math.random() * 2.5;
+        x = cx + (Math.random() - 0.5) * RAIN_BOX_XZ;
+        z = cz + (Math.random() - 0.5) * RAIN_BOX_XZ;
+      } else {
+        if (x < cx - halfXZ) x += RAIN_BOX_XZ;
+        else if (x > cx + halfXZ) x -= RAIN_BOX_XZ;
+        if (z < cz - halfXZ) z += RAIN_BOX_XZ;
+        else if (z > cz + halfXZ) z -= RAIN_BOX_XZ;
+      }
+
+      // When player is indoors (classroom / corridor / gym / tunnel), keep rain outside immediate room radius!
+      if (playerIsIndoors) {
+        const dx = x - player.pos.x;
+        const dz = z - player.pos.z;
+        if (dx * dx + dz * dz < 36.0) {
+          x += (dx >= 0 ? 1 : -1) * 8.0;
+          z += (dz >= 0 ? 1 : -1) * 8.0;
+        }
+      }
+
+      posArr[idx] = x;
+      posArr[idx + 1] = y;
+      posArr[idx + 2] = z;
+      posArr[idx + 3] = x - windX * 0.036 * len;
+      posArr[idx + 4] = y + len;
+      posArr[idx + 5] = z - windZ * 0.036 * len;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+
+    // Animated outdoor ground splash ripples
+    for (let i = 0; i < RIPPLE_COUNT; i++) {
+      const rp = rippleStates[i];
+      rp.age += dt;
+      if (rp.age >= rp.dur) {
+        rp.age = 0;
+        rp.dur = 0.34 + Math.random() * 0.25;
+        if (playerIsIndoors) {
+          rp.y = -999;
+        } else {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 1.6 + Math.random() * 14.0;
+          rp.x = player.pos.x + Math.cos(ang) * rad;
+          rp.z = player.pos.z + Math.sin(ang) * rad;
+          rp.y = sampleGroundHeight(rp.x, rp.z, player.pos.y + 4.5) + 0.035;
+        }
+      }
+      const t = rp.age / rp.dur;
+      const sc = rp.y < -100 ? 0.0001 : (0.06 + t * 0.32) * (1.0 - t * 0.25);
+      _rippleDummy.position.set(rp.x, rp.y, rp.z);
+      _rippleDummy.scale.set(sc, 1, sc);
+      _rippleDummy.updateMatrix();
+      rainRipplesMesh.setMatrixAt(i, _rippleDummy.matrix);
+    }
+    rainRipplesMesh.instanceMatrix.needsUpdate = true;
+  } else if (modeId === 'snow') {
+    const posArr = snowGeo.attributes.position.array;
+    const halfXZ = SNOW_BOX_XZ * 0.5;
+    const minY = cy - 3.0;
+    const maxY = cy + SNOW_BOX_Y - 3.0;
+
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      const idx = i * 3;
+      const ph = snowPhases[i];
+      const swayX = Math.sin(elapsed * 0.85 + ph) * 0.95 + 0.55;
+      const swayZ = Math.cos(elapsed * 0.72 + ph * 1.3) * 0.75 + 0.25;
+      let x = posArr[idx] + swayX * dt;
+      let y = posArr[idx + 1] - snowSpeeds[i] * dt;
+      let z = posArr[idx + 2] + swayZ * dt;
+
+      if (y < minY) {
+        y = maxY - Math.random() * 2.0;
+        x = cx + (Math.random() - 0.5) * SNOW_BOX_XZ;
+        z = cz + (Math.random() - 0.5) * SNOW_BOX_XZ;
+      } else {
+        if (x < cx - halfXZ) x += SNOW_BOX_XZ;
+        else if (x > cx + halfXZ) x -= SNOW_BOX_XZ;
+        if (z < cz - halfXZ) z += SNOW_BOX_XZ;
+        else if (z > cz + halfXZ) z -= SNOW_BOX_XZ;
+      }
+
+      if (playerIsIndoors) {
+        const dx = x - player.pos.x;
+        const dz = z - player.pos.z;
+        if (dx * dx + dz * dz < 36.0) {
+          x += (dx >= 0 ? 1 : -1) * 8.0;
+          z += (dz >= 0 ? 1 : -1) * 8.0;
+        }
+      }
+
+      posArr[idx] = x;
+      posArr[idx + 1] = y;
+      posArr[idx + 2] = z;
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+  }
 }
 
 // ============================================================
@@ -509,7 +902,68 @@ function setProgress(pct, text) {
   loadingStatus.textContent = text;
 }
 
-function optimizeLoadedScene(root, buildCollider = true) {
+const maxTexAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
+
+function patchSnowShader(mat) {
+  if (!mat || !mat.isMeshStandardMaterial || mat.userData._snowPatched) return;
+  mat.userData._snowPatched = true;
+  mat.customProgramCacheKey = () => 'cylbx_snow_v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSnowCover = weatherUniforms.uSnowCover;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying float vSnowUp;
+varying vec3 vSnowWorldPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+vec3 _snowWN = objectNormal;
+#ifdef USE_INSTANCING
+  _snowWN = mat3( instanceMatrix ) * _snowWN;
+#endif
+_snowWN = normalize( mat3( modelMatrix ) * _snowWN );
+vSnowUp = _snowWN.y;
+vec4 _snowWP = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  _snowWP = instanceMatrix * _snowWP;
+#endif
+_snowWP = modelMatrix * _snowWP;
+vSnowWorldPos = _snowWP.xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uSnowCover;
+varying float vSnowUp;
+varying vec3 vSnowWorldPos;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+if ( uSnowCover > 0.001 ) {
+  float _sn1 = fract(sin(dot(floor(vSnowWorldPos.xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);
+  float _sn2 = 0.5 + 0.5 * sin(vSnowWorldPos.x * 0.42 + sin(vSnowWorldPos.z * 0.35)) * cos(vSnowWorldPos.z * 0.39);
+  float _snowMask = smoothstep(0.45 - uSnowCover * 0.10, 0.80, vSnowUp + (_sn2 - 0.5) * 0.16 + (_sn1 - 0.5) * 0.05) * uSnowCover;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 1.0), _snowMask * 0.78);
+}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+if ( uSnowCover > 0.001 ) {
+  float _snowR = smoothstep(0.45, 0.80, vSnowUp) * uSnowCover;
+  roughnessFactor = mix(roughnessFactor, 0.88, _snowR * 0.72);
+}`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
+function optimizeLoadedScene(root, buildCollider = true, isOutdoorStage = true) {
   root.updateMatrixWorld(true);
 
   const solidGeos = [];
@@ -552,19 +1006,74 @@ function optimizeLoadedScene(root, buildCollider = true) {
 
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     mats.forEach((m) => {
-      if (!m) return;
-      if (m.transparent || m.opacity < 0.99) {
+      if (!m || m.userData._matProcessed) return;
+      m.userData._matProcessed = true;
+
+      // Crisp anisotropic texture filtering on all albedo/normal/emissive maps
+      for (const tex of [m.map, m.normalMap, m.emissiveMap]) {
+        if (tex) {
+          tex.anisotropy = maxTexAnisotropy;
+        }
+      }
+
+      const isTransp = Boolean(m.transparent || m.opacity < 0.99);
+      if (isTransp) {
         m.depthWrite = false;
       }
       const mname = m.name || '';
-      if (/叶|藤|爬山虎|草|篱|竹|树|绿|帘|花|玻璃|窗|Foliage|Leaf|Grass|Palm|Vine|Hedge|Flower/i.test(mname)) {
+      if (/叶|藤|爬山虎|草|篱|竹|树|绿|帘|花|玻璃|窗|Foliage|Leaf|Grass|Palm|Vine|Hedge|Flower|Backboard/i.test(mname)) {
         m.side = THREE.DoubleSide;
       }
+
+      // Live rippling pond water
+      if (mname.includes('池面') || mname.includes('水纹')) {
+        if (m.normalMap) {
+          m.normalMap.wrapS = THREE.RepeatWrapping;
+          m.normalMap.wrapT = THREE.RepeatWrapping;
+          waterTextures.push(m.normalMap);
+        }
+        if (m.map) {
+          m.map.wrapS = THREE.RepeatWrapping;
+          m.map.wrapT = THREE.RepeatWrapping;
+          waterTextures.push(m.map);
+        }
+      }
+
+      let isEmissive = false;
       if (m.emissive && m.emissiveIntensity > 0.05) {
         const lum = m.emissive.r + m.emissive.g + m.emissive.b;
         if (lum > 0.05) {
+          isEmissive = true;
           emissiveMaterials.push({ mat: m, base: m.emissiveIntensity });
         }
+      }
+
+      // Track outdoor roads/plazas/courts/stone/roofs for glossy wet reflection in rain mode
+      if (
+        isOutdoorStage &&
+        !isTransp &&
+        !isEmissive &&
+        m.isMeshStandardMaterial &&
+        /Road|Track|Court|Ground|Plaza|Concrete|Asphalt|Roof|水磨石|花岗|地砖|条石|混凝土|踏步|砖|铺地/i.test(mname)
+      ) {
+        wetSurfaceMaterials.push({
+          mat: m,
+          baseRoughness: typeof m.roughness === 'number' ? m.roughness : 0.65,
+          baseMetalness: typeof m.metalness === 'number' ? m.metalness : 0.0,
+        });
+      }
+
+      // Patch outdoor non-glass, non-water, non-emissive materials for real 3D snow cover!
+      if (
+        isOutdoorStage &&
+        !isTransp &&
+        !isEmissive &&
+        !mname.includes('池面') &&
+        !mname.includes('水纹') &&
+        !mname.includes('玻璃') &&
+        !mname.includes('Glass')
+      ) {
+        patchSnowShader(m);
       }
     });
 
@@ -677,15 +1186,15 @@ async function loadGltfWithRetry(url, onProgress, maxAttempts = 3) {
 
 async function streamCampusDetails(vTag) {
   const packs = [
-    { url: `./assets/campus_gardens.glb?v=${encodeURIComponent(vTag)}`, label: '爬山虎中庭与花草园林', loaded: 0, total: 29 * 1048576 },
-    { url: `./assets/campus_interiors.glb?v=${encodeURIComponent(vTag)}`, label: '完整教室与室内场馆', loaded: 0, total: 24 * 1048576 },
+    { url: `./assets/campus_gardens.glb?v=${encodeURIComponent(vTag)}`, label: '爬山虎中庭与五育石浮雕', loaded: 0, total: 34 * 1048576, isOutdoor: true },
+    { url: `./assets/campus_interiors.glb?v=${encodeURIComponent(vTag)}`, label: '完整教室与室内场馆', loaded: 0, total: 33 * 1048576, isOutdoor: false },
   ];
   detailStreamPillEl.classList.remove('hidden');
   const updateCombinedStatus = () => {
     const sumLoaded = packs.reduce((a, p) => a + p.loaded, 0);
     const sumTotal = packs.reduce((a, p) => a + p.total, 0);
     const pct = Math.min(99, Math.round((sumLoaded / Math.max(1, sumTotal)) * 100));
-    detailStreamTextEl.textContent = `后台加载满墙爬山虎、花草与教室… ${pct}%`;
+    detailStreamTextEl.textContent = `后台加载满墙爬山虎、浮雕与教室… ${pct}%`;
   };
   updateCombinedStatus();
 
@@ -706,8 +1215,16 @@ async function streamCampusDetails(vTag) {
         updateCombinedStatus();
         scene.add(detGltf.scene);
         // Build exact BVH collider for this stage's Stage_Solid walls/floors/pillars/bleachers too!
-        optimizeLoadedScene(detGltf.scene, true);
-        applyTimeMode(currentTimeIdx, false);
+        optimizeLoadedScene(detGltf.scene, true, p.isOutdoor);
+        // Sync active weather look onto newly streamed materials without rebuilding PMREM
+        const wm = WEATHER_MODES[currentWeatherIdx];
+        for (const item of emissiveMaterials) {
+          item.mat.emissiveIntensity = item.base * wm.emBoost;
+        }
+        for (const item of wetSurfaceMaterials) {
+          item.mat.roughness = wm.wetFactor > 0.5 ? Math.max(0.14, item.baseRoughness * 0.42) : item.baseRoughness;
+          item.mat.metalness = wm.wetFactor > 0.5 ? Math.min(0.28, item.baseMetalness + 0.12) : item.baseMetalness;
+        }
         okCount++;
       } catch (err) {
         console.warn(`Background stream failed for ${p.label}:`, err);
@@ -717,7 +1234,7 @@ async function streamCampusDetails(vTag) {
 
   if (okCount === packs.length) {
     detailStreamPillEl.classList.add('hidden');
-    showToast('🌿 全校满墙爬山虎、花草树木与完整教室已全部加载完毕！', 3400);
+    showToast('🌿 爬山虎中庭、五育石浮雕与全校教室已全部加载完毕！', 3400);
   } else {
     detailStreamTextEl.textContent = '部分精细资源加载中断（刷新可补全）';
   }
@@ -770,7 +1287,7 @@ async function loadCampus() {
     await new Promise((r) => setTimeout(r, 25));
 
     scene.add(gltf.scene);
-    optimizeLoadedScene(gltf.scene, true);
+    optimizeLoadedScene(gltf.scene, true, true);
 
     setProgress(95, '正在校准 12 处校园地标与打卡印章…');
     await new Promise((r) => setTimeout(r, 20));
@@ -784,7 +1301,7 @@ async function loadCampus() {
     }
 
     createStampBeacons();
-    applyTimeMode(0, false);
+    applyWeatherMode(0, false);
     teleportToLandmark(LANDMARKS[0], false);
     rebuildUILists();
 
@@ -799,9 +1316,9 @@ async function loadCampus() {
       loadingScreen.classList.add('fade-out');
       hud.classList.remove('hidden');
       if (prevVersion && prevVersion !== currentManifest.version) {
-        showToast(`✨ 已自动更新至 v${currentManifest.version}：原版完整建模 + 分段极速加载`, 4000);
+        showToast(`✨ 已自动更新至 v${currentManifest.version}：原版细节精修 + 新增下雨/下雪场景`, 4000);
       } else {
-        showToast('🎒 欢迎来到潮阳林百欣中学！按 WASD 漫游，按 C 换校服，双击空格飞行', 3400);
+        showToast('🎒 欢迎来到潮阳林百欣中学！按 WASD 漫游，按 C 换校服，按 T 切换下雨/下雪', 3600);
       }
       // Stream Stage-2 lossless details (full ivy courtyard, intact classroom desks/chairs/books, bleachers) in background!
       streamCampusDetails(vTag);
@@ -857,7 +1374,7 @@ window.addEventListener('keydown', (e) => {
     if (code === 'KeyF') toggleFlyMode();
     if (code === 'KeyM') toggleModal('modal-map');
     if (code === 'KeyV') cycleViewMode();
-    if (code === 'KeyT') applyTimeMode(currentTimeIdx + 1, true);
+    if (code === 'KeyT') applyWeatherMode(currentWeatherIdx + 1, true);
     if (code === 'KeyR') teleportToLandmark(LANDMARKS[0], true);
     if (code === 'KeyP') capturePhoto();
     if (code === 'KeyH') {
@@ -1415,12 +1932,29 @@ function updateCameraAndLights() {
   const sx = Math.round(player.pos.x / snap) * snap;
   const sy = Math.round(player.pos.y / snap) * snap;
   const sz = Math.round(player.pos.z / snap) * snap;
-  const sunDir = TIME_MODES[currentTimeIdx].sunDir;
+  const sunDir = WEATHER_MODES[currentWeatherIdx].sunDir;
   sunLight.target.position.set(sx, sy, sz);
   sunLight.position.set(sx + sunDir.x * 130, sy + sunDir.y * 130, sz + sunDir.z * 130);
   sunLight.target.updateMatrixWorld();
 
-  playerLamp.position.set(player.pos.x, player.pos.y + 2.6, player.pos.z);
+  // Automatic indoor / corridor / tunnel soft lighting detection (upward ceiling raycast)
+  let hasCeiling = false;
+  if (colliderMeshes.length > 0 && !player.isFlying) {
+    _rayOrigin.set(player.pos.x, player.pos.y + 1.1, player.pos.z);
+    _rayDir.set(0, 1, 0);
+    raycaster.set(_rayOrigin, _rayDir);
+    raycaster.far = 11.0;
+    for (const cm of colliderMeshes) {
+      if (raycaster.intersectObject(cm, false).length > 0) {
+        hasCeiling = true;
+        break;
+      }
+    }
+  }
+  playerIsIndoors = hasCeiling;
+  const targetIndoorIntensity = hasCeiling ? 2.1 : 0.0;
+  indoorFillLight.intensity = THREE.MathUtils.lerp(indoorFillLight.intensity, targetIndoorIntensity, 0.14);
+  indoorFillLight.position.set(player.pos.x, player.pos.y + 2.4, player.pos.z);
 }
 
 // ============================================================
@@ -1574,6 +2108,7 @@ function showToast(msg, duration = 2600) {
 function closeDropdowns() {
   teleportDropdown.classList.add('hidden');
   skinDropdown.classList.add('hidden');
+  weatherDropdown.classList.add('hidden');
 }
 
 function isAnyModalOpen() {
@@ -1699,18 +2234,33 @@ document.getElementById('btn-home').addEventListener('click', () => teleportToLa
 teleportBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   skinDropdown.classList.add('hidden');
+  weatherDropdown.classList.add('hidden');
   teleportDropdown.classList.toggle('hidden');
 });
 
 skinBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   teleportDropdown.classList.add('hidden');
+  weatherDropdown.classList.add('hidden');
   skinDropdown.classList.toggle('hidden');
 });
 document.querySelectorAll('.skin-option').forEach((btn) => {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     switchSkin(btn.dataset.skin, true);
+  });
+});
+
+weatherBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  teleportDropdown.classList.add('hidden');
+  skinDropdown.classList.add('hidden');
+  weatherDropdown.classList.toggle('hidden');
+});
+document.querySelectorAll('.weather-option').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    applyWeatherMode(btn.dataset.weather, true);
   });
 });
 
@@ -1732,7 +2282,6 @@ document.getElementById('btn-stamps').addEventListener('click', () => toggleModa
 document.getElementById('btn-map').addEventListener('click', () => toggleModal('modal-map'));
 document.getElementById('minimap-container').addEventListener('click', () => toggleModal('modal-map'));
 document.getElementById('btn-view').addEventListener('click', cycleViewMode);
-document.getElementById('btn-time').addEventListener('click', () => applyTimeMode(currentTimeIdx + 1, true));
 document.getElementById('btn-photo').addEventListener('click', capturePhoto);
 document.getElementById('btn-audio').addEventListener('click', (e) => {
   const on = sfx.toggle();
@@ -1796,6 +2345,7 @@ function animate() {
     updateMinimap();
   }
   updateCameraAndLights();
+  updateWeatherEffects(dt, elapsed);
   renderer.render(scene, camera);
 }
 
