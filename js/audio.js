@@ -270,4 +270,27 @@ export class SoundFX {
       osc.stop(t + 0.2);
     });
   }
+
+  playSnowmanChime(allDone = false) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t0 = ctx.currentTime;
+    const notes = allDone
+      ? [659.25, 783.99, 1046.5, 1318.5, 1567.98]
+      : [587.33, 880.0, 1174.66];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = t0 + i * 0.075;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.12, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.35);
+    });
+  }
 }

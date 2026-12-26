@@ -506,6 +506,372 @@ snowPoints.frustumCulled = false;
 snowPoints.visible = false;
 scene.add(snowPoints);
 
+// ============================================================
+// 6 Cute Campus Snowman Easter Eggs (appear only in Snow mode!)
+// ============================================================
+const SNOWMAN_SPOTS = [
+  {
+    id: 'gate_snowman',
+    name: '校门迎宾雪人',
+    pos: [50.4, 0.15, 152.5],
+    yaw: 0.22,
+    scarfColor: 0xd93036,
+    hatType: 'tophat',
+    accessory: 'none',
+    scale: 1.08,
+  },
+  {
+    id: 'court_snowman',
+    name: '操场篮球雪人',
+    pos: [19.4, 0.15, 73.8],
+    yaw: -0.38,
+    scarfColor: 0x2574d9,
+    hatType: 'beanie',
+    hatColor: 0x2574d9,
+    accessory: 'basketball',
+    scale: 1.02,
+  },
+  {
+    id: 'palm_snowman',
+    name: '百欣校服雪人',
+    pos: [49.8, 0.15, 56.8],
+    yaw: -0.52,
+    scarfColor: 0x1b2c4e,
+    hatType: 'beanie',
+    hatColor: 0xf5c024,
+    accessory: 'badge',
+    scale: 1.04,
+  },
+  {
+    id: 'library_snowman',
+    name: '图书馆学霸雪人',
+    pos: [74.6, 0.15, 20.8],
+    yaw: 0.42,
+    scarfColor: 0x238c52,
+    hatType: 'beret',
+    hatColor: 0x42332a,
+    accessory: 'glasses',
+    scale: 1.0,
+  },
+  {
+    id: 'ivy_snowman',
+    name: '爬山虎打卡雪人',
+    pos: [52.0, 0.2, -64.8],
+    yaw: 2.72,
+    scarfColor: 0xf26478,
+    hatType: 'beanie',
+    hatColor: 0xf26478,
+    accessory: 'none',
+    scale: 0.98,
+  },
+  {
+    id: 'science_snowman',
+    name: '西庭双子雪人',
+    pos: [-7.2, 0.2, -41.5],
+    yaw: -0.35,
+    scarfColor: 0xe68a1e,
+    hatType: 'tophat',
+    accessory: 'twin',
+    scale: 1.02,
+  },
+];
+
+const foundSnowmen = new Set();
+const snowmenEntries = [];
+const snowmenRoot = new THREE.Group();
+snowmenRoot.visible = false;
+scene.add(snowmenRoot);
+let snowHintShown = false;
+
+function buildOneSnowmanMesh(cfg) {
+  const g = new THREE.Group();
+  const snowBodyMat = new THREE.MeshStandardMaterial({
+    color: 0xf5f9ff,
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  const coalMat = new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.65 });
+  const carrotMat = new THREE.MeshStandardMaterial({ color: 0xf46d1f, roughness: 0.48 });
+  const twigMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88 });
+  const blushMat = new THREE.MeshStandardMaterial({ color: 0xff9ea8, roughness: 0.7 });
+  const scarfMat = new THREE.MeshStandardMaterial({ color: cfg.scarfColor || 0xd93036, roughness: 0.78 });
+
+  // Soft snow mound base
+  const mound = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.86, 0.14, 18), snowBodyMat);
+  mound.position.y = 0.06;
+  mound.receiveShadow = true;
+  g.add(mound);
+
+  // Lower big snowball
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.56, 20, 16), snowBodyMat);
+  belly.scale.set(1.04, 0.92, 1.04);
+  belly.position.y = 0.54;
+  belly.castShadow = true;
+  belly.receiveShadow = true;
+  g.add(belly);
+
+  // Middle torso snowball
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 16), snowBodyMat);
+  torso.scale.set(1.02, 0.94, 1.02);
+  torso.position.y = 1.18;
+  torso.castShadow = true;
+  torso.receiveShadow = true;
+  g.add(torso);
+
+  // Head snowball
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.31, 20, 16), snowBodyMat);
+  head.position.y = 1.72;
+  head.castShadow = true;
+  head.receiveShadow = true;
+  g.add(head);
+
+  // Coal buttons on torso
+  for (let i = 0; i < 3; i++) {
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), coalMat);
+    btn.position.set(0, 1.02 + i * 0.16, 0.39 - Math.abs(i - 1) * 0.025);
+    g.add(btn);
+  }
+
+  // Eyes, rosy cheeks, carrot nose & smile pebbles
+  [-0.105, 0.105].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), coalMat);
+    eye.position.set(ex, 1.78, 0.27);
+    g.add(eye);
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), blushMat);
+    cheek.scale.set(1.2, 0.7, 0.5);
+    cheek.position.set(ex * 1.48, 1.70, 0.245);
+    g.add(cheek);
+  });
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.24, 12), carrotMat);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 1.71, 0.39);
+  nose.castShadow = true;
+  g.add(nose);
+
+  for (let i = -2; i <= 2; i++) {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), coalMat);
+    const ang = i * 0.19;
+    dot.position.set(Math.sin(ang) * 0.28, 1.61 + Math.abs(i) * 0.015, Math.cos(ang) * 0.285);
+    g.add(dot);
+  }
+
+  // Cozy scarf around neck + hanging tail
+  const neckScarf = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.068, 10, 22), scarfMat);
+  neckScarf.rotation.x = Math.PI / 2;
+  neckScarf.position.y = 1.47;
+  neckScarf.castShadow = true;
+  g.add(neckScarf);
+
+  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.40, 0.05), scarfMat);
+  scarfTail.position.set(0.19, 1.26, 0.40);
+  scarfTail.rotation.z = 0.22;
+  scarfTail.rotation.x = -0.24;
+  scarfTail.castShadow = true;
+  g.add(scarfTail);
+
+  // Forked wooden twig arms
+  const arms = [];
+  [-1, 1].forEach((side) => {
+    const armPivot = new THREE.Group();
+    armPivot.position.set(side * 0.38, 1.26, 0.02);
+    const mainTwig = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 0.62, 7), twigMat);
+    mainTwig.rotation.z = -side * 1.12;
+    mainTwig.position.set(side * 0.26, 0.11, 0.04);
+    mainTwig.castShadow = true;
+    armPivot.add(mainTwig);
+    const subTwig = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.20, 6), twigMat);
+    subTwig.rotation.z = -side * 0.45;
+    subTwig.position.set(side * 0.45, 0.26, 0.05);
+    armPivot.add(subTwig);
+    g.add(armPivot);
+    arms.push(armPivot);
+  });
+
+  // Hat varieties
+  if (cfg.hatType === 'tophat') {
+    const hatMat = new THREE.MeshStandardMaterial({ color: 0x20252e, roughness: 0.65 });
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.035, 20), hatMat);
+    brim.position.set(0, 1.98, 0);
+    brim.rotation.z = -0.08;
+    brim.castShadow = true;
+    g.add(brim);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.34, 20), hatMat);
+    crown.position.set(0.015, 2.15, 0);
+    crown.rotation.z = -0.08;
+    crown.castShadow = true;
+    g.add(crown);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.06, 20), scarfMat);
+    band.position.set(0.005, 2.02, 0);
+    band.rotation.z = -0.08;
+    g.add(band);
+  } else if (cfg.hatType === 'beanie') {
+    const beanieMat = new THREE.MeshStandardMaterial({ color: cfg.hatColor || 0xf26478, roughness: 0.85 });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), beanieMat);
+    dome.position.y = 1.76;
+    dome.castShadow = true;
+    g.add(dome);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.295, 0.055, 10, 20), beanieMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.y = 1.88;
+    g.add(cuff);
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), snowBodyMat);
+    pom.position.y = 2.12;
+    g.add(pom);
+  } else if (cfg.hatType === 'beret') {
+    const beretMat = new THREE.MeshStandardMaterial({ color: cfg.hatColor || 0x42332a, roughness: 0.8 });
+    const beret = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12), beretMat);
+    beret.scale.set(1.15, 0.34, 1.15);
+    beret.position.set(-0.04, 1.99, 0);
+    beret.rotation.z = 0.16;
+    beret.castShadow = true;
+    g.add(beret);
+  }
+
+  // Unique Campus Easter-Egg Accessories!
+  if (cfg.accessory === 'basketball') {
+    const ballMat = new THREE.MeshStandardMaterial({ color: 0xe86117, roughness: 0.62 });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 14), ballMat);
+    ball.position.set(0.68, 0.21, 0.32);
+    ball.castShadow = true;
+    g.add(ball);
+  } else if (cfg.accessory === 'badge') {
+    // Lin Baixin school uniform double navy stripes & red crest badge!
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x1b2c4e, roughness: 0.5 });
+    const s1 = new THREE.Mesh(new THREE.TorusGeometry(0.415, 0.018, 8, 22), stripeMat);
+    s1.rotation.x = Math.PI / 2;
+    s1.position.y = 1.12;
+    g.add(s1);
+    const crest = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16),
+      new THREE.MeshStandardMaterial({ color: 0xd1262c, roughness: 0.4 })
+    );
+    crest.rotation.x = Math.PI / 2;
+    crest.position.set(-0.14, 1.29, 0.385);
+    g.add(crest);
+  } else if (cfg.accessory === 'glasses') {
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.3, metalness: 0.6 });
+    [-0.105, 0.105].forEach((gx) => {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.012, 8, 18), frameMat);
+      rim.position.set(gx, 1.78, 0.295);
+      g.add(rim);
+    });
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.014, 0.014), frameMat);
+    bridge.position.set(0, 1.78, 0.30);
+    g.add(bridge);
+    // Tiny stack of books next to scholar snowman
+    const bookColors = [0x2a6fb8, 0xc93b3b, 0x35965c];
+    bookColors.forEach((bc, bi) => {
+      const bk = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.06, 0.24),
+        new THREE.MeshStandardMaterial({ color: bc, roughness: 0.65 })
+      );
+      bk.position.set(-0.68, 0.04 + bi * 0.062, 0.24);
+      bk.rotation.y = bi * 0.18;
+      bk.castShadow = true;
+      g.add(bk);
+    });
+  } else if (cfg.accessory === 'twin') {
+    // Adorable mini baby snowman right beside the big one!
+    const baby = buildOneSnowmanMesh({
+      scarfColor: 0x3298db,
+      hatType: 'beanie',
+      hatColor: 0xf5c024,
+      accessory: 'none',
+    });
+    baby.group.scale.setScalar(0.56);
+    baby.group.position.set(0.84, 0, 0.24);
+    baby.group.rotation.y = -0.35;
+    g.add(baby.group);
+  }
+
+  return { group: g, arms };
+}
+
+function createCampusSnowmen() {
+  for (const spot of SNOWMAN_SPOTS) {
+    const built = buildOneSnowmanMesh(spot);
+    const root = built.group;
+    const gy = sampleGroundHeight(spot.pos[0], spot.pos[2], 14);
+    root.position.set(spot.pos[0], gy, spot.pos[2]);
+    root.rotation.y = spot.yaw;
+    root.scale.setScalar(0.001);
+    snowmenRoot.add(root);
+    snowmenEntries.push({
+      spot,
+      root,
+      arms: built.arms,
+      baseY: gy,
+      currentScale: 0.001,
+      hopTimer: 0,
+    });
+  }
+}
+
+function resnapSnowmenGround() {
+  for (const sm of snowmenEntries) {
+    const gy = sampleGroundHeight(sm.spot.pos[0], sm.spot.pos[2], 14);
+    sm.baseY = gy;
+    sm.root.position.y = gy;
+  }
+}
+
+function updateSnowmen(dt, elapsed) {
+  const isSnow = WEATHER_MODES[currentWeatherIdx].id === 'snow';
+  const targetVis = isSnow ? 1.0 : 0.0;
+
+  let anyVisible = false;
+  for (let idx = 0; idx < snowmenEntries.length; idx++) {
+    const sm = snowmenEntries[idx];
+    const targetSc = isSnow ? sm.spot.scale : 0.001;
+    sm.currentScale = THREE.MathUtils.lerp(sm.currentScale, targetSc, Math.min(1, dt * 4.5));
+    if (sm.currentScale > 0.02) anyVisible = true;
+
+    // Gentle cheerful sway + interactive discovery hop!
+    let hopY = 0;
+    let squish = 1.0;
+    if (sm.hopTimer > 0) {
+      sm.hopTimer = Math.max(0, sm.hopTimer - dt);
+      const p = 1.0 - sm.hopTimer / 0.65;
+      hopY = Math.sin(p * Math.PI) * 0.42;
+      squish = 1.0 + Math.sin(p * Math.PI * 2) * 0.08;
+    }
+
+    sm.root.scale.set(sm.currentScale / Math.sqrt(squish), sm.currentScale * squish, sm.currentScale / Math.sqrt(squish));
+    sm.root.position.y = sm.baseY + hopY;
+    sm.root.rotation.z = Math.sin(elapsed * 1.9 + idx * 1.4) * 0.032;
+
+    if (sm.arms && sm.arms.length === 2) {
+      const wave = Math.sin(elapsed * 3.2 + idx * 1.1) * 0.12 + (sm.hopTimer > 0 ? 0.35 : 0);
+      sm.arms[0].rotation.z = -wave;
+      sm.arms[1].rotation.z = wave;
+    }
+
+    // Proximity Easter-Egg discovery!
+    if (isSnow && sm.currentScale > 0.5) {
+      const dx = player.pos.x - sm.spot.pos[0];
+      const dz = player.pos.z - sm.spot.pos[2];
+      const dy = Math.abs(player.pos.y - sm.baseY);
+      if (dx * dx + dz * dz < 10.5 && dy < 3.0) {
+        if (!foundSnowmen.has(sm.spot.id)) {
+          foundSnowmen.add(sm.spot.id);
+          sm.hopTimer = 0.65;
+          const allDone = foundSnowmen.size === SNOWMAN_SPOTS.length;
+          sfx.playSnowmanChime(allDone);
+          showToast(
+            allDone
+              ? `⛄🎉 太棒了！你已找齐百欣校园全部 ${SNOWMAN_SPOTS.length} 个隐藏雪人彩蛋！`
+              : `⛄ 发现雪人彩蛋「${sm.spot.name}」！（${foundSnowmen.size} / ${SNOWMAN_SPOTS.length}）`,
+            3800
+          );
+        } else if (sm.hopTimer === 0 && dx * dx + dz * dz < 4.5) {
+          sm.hopTimer = 0.55;
+        }
+      }
+    }
+  }
+  snowmenRoot.visible = anyVisible || targetVis > 0.5;
+}
+
 function syncWeatherUI(modeId) {
   const m = WEATHER_MODES.find((w) => w.id === modeId) || WEATHER_MODES[0];
   timeIconEl.textContent = m.icon;
@@ -572,7 +938,14 @@ function applyWeatherMode(idxOrId, announce = true) {
   sfx.setWeatherAmbience(m.id);
   syncWeatherUI(m.id);
   weatherDropdown.classList.add('hidden');
-  if (announce) showToast(`${m.icon} 已切换为「${m.label}」场景`);
+  if (announce) {
+    if (m.id === 'snow' && !snowHintShown) {
+      snowHintShown = true;
+      showToast(`❄️ 已切换为「下雪」场景 · 校园里悄悄藏了 ${SNOWMAN_SPOTS.length} 个雪人彩蛋，快去找找吧！`, 4200);
+    } else {
+      showToast(`${m.icon} 已切换为「${m.label}」场景`);
+    }
+  }
 }
 
 function updateWeatherEffects(dt, elapsed) {
@@ -904,12 +1277,14 @@ function setProgress(pct, text) {
 
 const maxTexAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
 
-function patchSnowShader(mat) {
+function patchSnowShader(mat, snowStrength = 0.45) {
   if (!mat || !mat.isMeshStandardMaterial || mat.userData._snowPatched) return;
   mat.userData._snowPatched = true;
-  mat.customProgramCacheKey = () => 'cylbx_snow_v1';
+  mat.userData._uSnowStrength = { value: snowStrength };
+  mat.customProgramCacheKey = () => 'cylbx_snow_v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSnowCover = weatherUniforms.uSnowCover;
+    shader.uniforms.uSnowStrength = mat.userData._uSnowStrength;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -938,25 +1313,56 @@ vSnowWorldPos = _snowWP.xyz;`
         '#include <common>',
         `#include <common>
 uniform float uSnowCover;
+uniform float uSnowStrength;
 varying float vSnowUp;
-varying vec3 vSnowWorldPos;`
+varying vec3 vSnowWorldPos;
+float _sHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float _sNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(_sHash(i), _sHash(i + vec2(1.0, 0.0)), u.x),
+    mix(_sHash(i + vec2(0.0, 1.0)), _sHash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+float _sFbm(vec2 p) {
+  float v = 0.0;
+  v += 0.52 * _sNoise(p);
+  v += 0.30 * _sNoise(p * 2.3 + vec2(7.3, 19.1));
+  v += 0.18 * _sNoise(p * 5.7 + vec2(31.7, 11.4));
+  return v;
+}`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 if ( uSnowCover > 0.001 ) {
-  float _sn1 = fract(sin(dot(floor(vSnowWorldPos.xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);
-  float _sn2 = 0.5 + 0.5 * sin(vSnowWorldPos.x * 0.42 + sin(vSnowWorldPos.z * 0.35)) * cos(vSnowWorldPos.z * 0.39);
-  float _snowMask = smoothstep(0.45 - uSnowCover * 0.10, 0.80, vSnowUp + (_sn2 - 0.5) * 0.16 + (_sn1 - 0.5) * 0.05) * uSnowCover;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 1.0), _snowMask * 0.78);
+  float _up = smoothstep(0.50, 0.84, vSnowUp);
+  float _patch = _sFbm(vSnowWorldPos.xz * 0.11) * 0.64 + _sFbm(vSnowWorldPos.xz * 0.42 + vec2(14.2, -8.5)) * 0.36;
+  float _elevBoost = smoothstep(2.0, 5.2, vSnowWorldPos.y) * 0.36;
+  float _eff = clamp(uSnowStrength + _elevBoost, 0.0, 0.92);
+  float _tLow  = mix(0.61, 0.24, _eff);
+  float _tHigh = mix(0.84, 0.56, _eff);
+  float _drift = smoothstep(_tLow, _tHigh, _patch);
+  float _frost = _up * uSnowCover * 0.12 * (1.0 - _drift);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(0.82, 0.89, 0.96), 0.32), _frost);
+  float _snowAmt = _up * _drift * uSnowCover * mix(0.62, 0.86, _eff);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), _snowAmt);
 }`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 if ( uSnowCover > 0.001 ) {
-  float _snowR = smoothstep(0.45, 0.80, vSnowUp) * uSnowCover;
-  roughnessFactor = mix(roughnessFactor, 0.88, _snowR * 0.72);
+  float _upR = smoothstep(0.50, 0.84, vSnowUp);
+  float _pR = _sFbm(vSnowWorldPos.xz * 0.11) * 0.64 + _sFbm(vSnowWorldPos.xz * 0.42 + vec2(14.2, -8.5)) * 0.36;
+  float _effR = clamp(uSnowStrength + smoothstep(2.0, 5.2, vSnowWorldPos.y) * 0.36, 0.0, 0.92);
+  float _dR = smoothstep(mix(0.61, 0.24, _effR), mix(0.84, 0.56, _effR), _pR);
+  roughnessFactor = mix(roughnessFactor, 0.88, _upR * _dR * uSnowCover * 0.72);
 }`
       );
   };
@@ -1063,7 +1469,8 @@ function optimizeLoadedScene(root, buildCollider = true, isOutdoorStage = true) 
         });
       }
 
-      // Patch outdoor non-glass, non-water, non-emissive materials for real 3D snow cover!
+      // Patch outdoor non-glass, non-water, non-emissive materials with realistic surface-aware snow!
+      // Tree crowns & roofs collect full snowy caps; lawns get patchy snow; paved courts/tracks/roads keep real textures with light scattered snow drifts!
       if (
         isOutdoorStage &&
         !isTransp &&
@@ -1073,7 +1480,15 @@ function optimizeLoadedScene(root, buildCollider = true, isOutdoorStage = true) 
         !mname.includes('玻璃') &&
         !mname.includes('Glass')
       ) {
-        patchSnowShader(m);
+        let snowStr = 0.42;
+        if (/Foliage|Leaf|Palm|Hedge|Roof|Mansard|树|叶|篱|爬山虎|瓦|屋面|花|竹/i.test(mname)) {
+          snowStr = 0.82;
+        } else if (/Grass|Lawn|草坪|草地|结缕草|种植土|树池土/i.test(mname)) {
+          snowStr = 0.56;
+        } else if (/Road|Track|Court|Asphalt|Ground|Plaza|水磨石|花岗|地砖|条石|混凝土|踏步|铺地|标线|Line/i.test(mname)) {
+          snowStr = 0.27;
+        }
+        patchSnowShader(m, snowStr);
       }
     });
 
@@ -1216,6 +1631,7 @@ async function streamCampusDetails(vTag) {
         scene.add(detGltf.scene);
         // Build exact BVH collider for this stage's Stage_Solid walls/floors/pillars/bleachers too!
         optimizeLoadedScene(detGltf.scene, true, p.isOutdoor);
+        if (p.isOutdoor) resnapSnowmenGround();
         // Sync active weather look onto newly streamed materials without rebuilding PMREM
         const wm = WEATHER_MODES[currentWeatherIdx];
         for (const item of emissiveMaterials) {
@@ -1301,6 +1717,7 @@ async function loadCampus() {
     }
 
     createStampBeacons();
+    createCampusSnowmen();
     applyWeatherMode(0, false);
     teleportToLandmark(LANDMARKS[0], false);
     rebuildUILists();
@@ -2346,6 +2763,7 @@ function animate() {
   }
   updateCameraAndLights();
   updateWeatherEffects(dt, elapsed);
+  updateSnowmen(dt, elapsed);
   renderer.render(scene, camera);
 }
 
