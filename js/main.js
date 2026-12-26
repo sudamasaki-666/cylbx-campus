@@ -1680,8 +1680,9 @@ async function loadCampus() {
     } catch {}
     syncSkinUI(savedSkin);
 
-    setProgress(12, '正在加载奶龙校服与主校园核心场景…');
-    const skinPromise = character.init(vTag, savedSkin);
+    setProgress(12, '正在加载新版奶龙校服与主校园核心场景…');
+    const charVTag = currentManifest.characterVersion || vTag;
+    const skinPromise = character.init(charVTag, savedSkin);
 
     const coreUrl = `./assets/campus_core.glb?v=${encodeURIComponent(vTag)}`;
     const gltf = await loadGltfWithRetry(
@@ -2252,6 +2253,18 @@ function updatePhysics(dt) {
     }
   }
 
+  // Ground-stick probe: when walking across tiny triangle seams, curbs, or down stairs
+  // (not actively jumping upward), stay smoothly glued to the floor instead of flickering airborne!
+  if (!anyGrounded && wasGrounded && player.vel.y <= 0.5 && colliderMeshes.length > 0) {
+    const gBelow = sampleGroundHeight(player.pos.x, player.pos.z, player.pos.y + 0.25);
+    const gap = player.pos.y - gBelow;
+    if (gap >= -0.04 && gap <= 0.24) {
+      player.pos.y = gBelow + 0.005;
+      player.vel.y = 0;
+      anyGrounded = true;
+    }
+  }
+
   player.pos.x = THREE.MathUtils.clamp(player.pos.x, -260, 260);
   player.pos.z = THREE.MathUtils.clamp(player.pos.z, -240, 230);
   if (player.pos.y < -12) {
@@ -2260,9 +2273,15 @@ function updatePhysics(dt) {
     player.vel.set(0, 0, 0);
   }
 
+  const prevAirDur = player.airDuration || 0;
   player.isGrounded = anyGrounded;
-  if (!wasGrounded && player.isGrounded) {
-    character.triggerLand();
+  if (anyGrounded) {
+    if (!wasGrounded && prevAirDur > 0.22) {
+      character.triggerLand();
+    }
+    player.airDuration = 0;
+  } else {
+    player.airDuration = prevAirDur + dt;
   }
 
   const horizSpeed = Math.hypot(player.vel.x, player.vel.z);
@@ -2276,14 +2295,15 @@ function updatePhysics(dt) {
 
   character.root.position.copy(player.pos);
   character.root.rotation.y = player.yaw;
+  const showAirborne = !player.isGrounded && (player.airDuration > 0.14 || player.vel.y > 2.2);
   character.update(dt, {
     speed: horizSpeed,
-    isGrounded: player.isGrounded,
+    isGrounded: !showAirborne,
     isFlying: false,
     isSprinting,
   });
 
-  stateTextEl.textContent = !player.isGrounded ? '腾空' : isSprinting && horizSpeed > 2 ? '奔跑' : '步行';
+  stateTextEl.textContent = showAirborne ? '腾空' : isSprinting && horizSpeed > 2 ? '奔跑' : '步行';
 }
 
 function lerpAngle(a, b, t) {
@@ -2687,7 +2707,11 @@ btnCheckUpdate.addEventListener('click', async () => {
   btnCheckUpdate.textContent = '检查中…';
   const latest = await fetchLatestManifest();
   btnCheckUpdate.textContent = '🔄 检查更新';
-  if (latest.version !== currentManifest.version || latest.assetVersion !== currentManifest.assetVersion) {
+  if (
+    latest.version !== currentManifest.version ||
+    latest.assetVersion !== currentManifest.assetVersion ||
+    latest.characterVersion !== currentManifest.characterVersion
+  ) {
     showToast(`✨ 发现新版本 v${latest.version}，正在自动刷新加载…`, 2500);
     setTimeout(() => window.location.reload(), 900);
   } else {

@@ -5,7 +5,8 @@ export const SKIN_CATALOG = [
   { id: 'new', name: '新校服', file: './assets/nailong_new.glb' },
 ];
 
-// Rigged 3D Nailong character with instant skin switching ("旧校服" / "新校服") & 5 real skeletal animations!
+// Rigged 3D Nailong_Round character with instant skin switching ("旧校服" / "新校服")
+// + retargeted open-source Mixamo mocap Idle/Walk/Run + Jump/Fly with phase-synced crossfading!
 export function createNailongController(gltfLoader) {
   const root = new THREE.Group();
   const modelMount = new THREE.Group();
@@ -15,7 +16,7 @@ export function createNailongController(gltfLoader) {
 
   // Glowing Flight Ring under sneakers (visible only while flying)
   const flyRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.32, 0.48, 32),
+    new THREE.RingGeometry(0.34, 0.50, 32),
     new THREE.MeshBasicMaterial({
       color: 0xffe46b,
       transparent: true,
@@ -29,19 +30,19 @@ export function createNailongController(gltfLoader) {
   flyRing.visible = false;
   root.add(flyRing);
 
-  // Soft contact shadow circle directly under feet
+  // Soft contact shadow circle directly under sneakers
   const shadowCanvas = document.createElement('canvas');
   shadowCanvas.width = 64;
   shadowCanvas.height = 64;
   const sctx = shadowCanvas.getContext('2d');
   const grad = sctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(15, 25, 20, 0.45)');
+  grad.addColorStop(0, 'rgba(15, 25, 20, 0.42)');
   grad.addColorStop(1, 'rgba(15, 25, 20, 0.0)');
   sctx.fillStyle = grad;
   sctx.fillRect(0, 0, 64, 64);
   const shadowTex = new THREE.CanvasTexture(shadowCanvas);
   const contactShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.05, 1.05),
+    new THREE.PlaneGeometry(1.08, 1.08),
     new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
@@ -58,6 +59,9 @@ export function createNailongController(gltfLoader) {
   let landSquash = 0;
   let elapsed = 0;
   let assetVersion = '1';
+  let smoothTimeScale = 1.0;
+  let prevYaw = null;
+  let smoothBank = 0;
 
   async function loadSkin(skinId) {
     if (loadedSkins.has(skinId)) return loadedSkins.get(skinId);
@@ -73,7 +77,7 @@ export function createNailongController(gltfLoader) {
       if (obj.isMesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
-        obj.frustumCulled = false; // Prevent skinned mesh clipping at steep camera angles
+        obj.frustumCulled = false;
       }
     });
 
@@ -98,10 +102,36 @@ export function createNailongController(gltfLoader) {
     const next = entry.actions[clipName] || entry.actions['Idle'] || Object.values(entry.actions)[0];
     if (!next) return;
     const prev = entry.activeName ? entry.actions[entry.activeName] : null;
-    next.reset().setEffectiveWeight(1).fadeIn(prev ? 0.16 : 0.01).play();
-    if (prev && prev !== next) {
-      prev.fadeOut(0.16);
+
+    // Fade durations tuned for crisp responsive yet silky-smooth transitions
+    const isLocomotionPair =
+      (entry.activeName === 'Walk' && clipName === 'Run') ||
+      (entry.activeName === 'Run' && clipName === 'Walk');
+    const fadeDur = !prev ? 0.01 : isLocomotionPair ? 0.22 : clipName === 'Idle' ? 0.24 : 0.16;
+
+    // Keep Walk/Run continuous if switching away and back briefly; only reset Jump/Idle
+    if (isLocomotionPair && prev) {
+      const prevDur = prev.getClip().duration || 1;
+      const nextDur = next.getClip().duration || 1;
+      const normPhase = (prev.time % prevDur) / prevDur;
+      next.enabled = true;
+      next.stopFading();
+      next.setEffectiveWeight(1);
+      next.time = normPhase * nextDur;
+      next.play();
+      prev.crossFadeTo(next, fadeDur, false);
+    } else if (prev && prev !== next) {
+      next.enabled = true;
+      next.stopFading();
+      if (clipName === 'Jump' || clipName === 'Fly') next.reset();
+      next.setEffectiveWeight(1);
+      next.play();
+      prev.crossFadeTo(next, fadeDur, false);
+    } else {
+      next.enabled = true;
+      next.reset().setEffectiveWeight(1).play();
     }
+
     entry.activeName = clipName;
   }
 
@@ -116,6 +146,12 @@ export function createNailongController(gltfLoader) {
 
   async function setSkin(skinId) {
     const validId = skinId === 'new' ? 'new' : 'old';
+    const prevEntry = loadedSkins.get(activeSkinId);
+    const prevPhase =
+      prevEntry && prevEntry.activeName && prevEntry.actions[prevEntry.activeName]
+        ? prevEntry.actions[prevEntry.activeName].time
+        : 0;
+
     const entry = await loadSkin(validId);
     for (const [id, item] of loadedSkins.entries()) {
       item.scene.visible = id === validId;
@@ -123,6 +159,9 @@ export function createNailongController(gltfLoader) {
     activeSkinId = validId;
     entry.activeName = null;
     playClip(entry, currentAnim);
+    if (entry.actions[entry.activeName]) {
+      entry.actions[entry.activeName].time = prevPhase;
+    }
     return validId;
   }
 
@@ -141,18 +180,18 @@ export function createNailongController(gltfLoader) {
     flyRing.visible = isFlying;
     contactShadow.visible = isGrounded && !isFlying;
 
-    // Pick target animation clip
+    // Pick target animation clip with subtle hysteresis so Idle <-> Walk doesn't flicker
     let targetClip = 'Idle';
     if (isFlying) {
       targetClip = 'Fly';
       flyRing.scale.setScalar(0.95 + Math.sin(elapsed * 7.5) * 0.12);
       flyRing.rotation.z += dt * 2.4;
-      modelMount.position.y = Math.sin(elapsed * 3.8) * 0.06;
+      modelMount.position.y = Math.sin(elapsed * 3.8) * 0.05;
     } else if (!isGrounded) {
       targetClip = 'Jump';
       modelMount.position.y = 0;
-    } else if (speed > 0.35) {
-      targetClip = isSprinting ? 'Run' : 'Walk';
+    } else if (speed > (currentAnim === 'Idle' ? 0.45 : 0.25)) {
+      targetClip = isSprinting && speed > 7.2 ? 'Run' : 'Walk';
       modelMount.position.y = 0;
     } else {
       targetClip = 'Idle';
@@ -160,26 +199,38 @@ export function createNailongController(gltfLoader) {
     }
     currentAnim = targetClip;
 
+    // Subtle organic banking lean when turning while walking/running/flying
+    const curYaw = root.rotation.y;
+    let targetBank = 0;
+    if (prevYaw !== null && dt > 0.0005 && speed > 1.0) {
+      let dyaw = ((curYaw - prevYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      targetBank = THREE.MathUtils.clamp((dyaw / dt) * 0.018, -0.09, 0.09);
+    }
+    prevYaw = curYaw;
+    smoothBank = THREE.MathUtils.lerp(smoothBank, targetBank, Math.min(1, dt * 10));
+    modelMount.rotation.z = smoothBank;
+
     const entry = loadedSkins.get(activeSkinId);
     if (entry) {
       playClip(entry, targetClip);
-      // Modulate walk/run playback speed smoothly with actual ground speed
       const act = entry.actions[entry.activeName];
       if (act) {
+        let desiredScale = 1.0;
         if (targetClip === 'Walk') {
-          act.timeScale = THREE.MathUtils.clamp(speed / 5.0, 0.75, 1.55);
+          desiredScale = THREE.MathUtils.clamp(speed / 4.4, 0.72, 1.48);
         } else if (targetClip === 'Run') {
-          act.timeScale = THREE.MathUtils.clamp(speed / 9.2, 0.9, 1.6);
-        } else {
-          act.timeScale = 1.0;
+          desiredScale = THREE.MathUtils.clamp(speed / 9.0, 0.92, 1.42);
         }
+        smoothTimeScale = THREE.MathUtils.lerp(smoothTimeScale, desiredScale, Math.min(1, dt * 10));
+        act.timeScale = smoothTimeScale;
       }
       entry.mixer.update(dt);
     }
 
     if (landSquash > 0.001) {
-      const sq = landSquash * 0.11;
-      modelMount.scale.set(1 + sq, 1 - sq * 1.1, 1 + sq);
+      const sq = landSquash * 0.10;
+      modelMount.scale.set(1 + sq, 1 - sq * 1.05, 1 + sq);
     } else {
       modelMount.scale.set(1, 1, 1);
     }
